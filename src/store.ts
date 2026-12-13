@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
-import { activeChips, playerInCents, stackInputKey } from "./lib/game";
+import { activeChips, playerStackCents, savedPlayers, stackInputKey } from "./lib/game";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
 import type { DB, Game, GamePlayer, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
@@ -349,8 +349,7 @@ export function setCountMode(id: string, mode: GamePlayer["countMode"]) {
     players: state.game.players.map((p) => {
       if (p.id !== id) return p;
       if (mode === "total" && p.countMode !== "total") {
-        const sum = chips.reduce((s, c) => s + (p.chipCounts[c.id] ?? 0) * c.valueCents, 0);
-        return { ...p, countMode: mode, totalCents: sum, confirmed: false };
+        return { ...p, countMode: mode, totalCents: playerStackCents(p, chips), confirmed: false };
       }
       return { ...p, countMode: mode, confirmed: false };
     }),
@@ -430,15 +429,7 @@ export function togglePaidPayment(id: string) {
 }
 
 export function saveGame() {
-  const chips = state.game.chips ?? [];
-  const players = state.game.players.map((p) => ({
-    id: p.id,
-    name: p.name,
-    color: p.color,
-    paidCash: p.paidCash,
-    buyInCents: playerInCents(p, state.game.buyInCents, state.game.rebuys),
-    finalCents: finalOf(p, chips),
-  }));
+  const players = savedPlayers(state.game, state.game.chips ?? []);
   const saved: SavedGame = {
     id: uid(),
     savedAt: new Date().toISOString(),
@@ -619,11 +610,6 @@ function stackChips(set: ChipSet) {
     owned: c.owned,
     included: c.included,
   }));
-}
-
-function finalOf(player: GamePlayer, chips: SnapChip[]): number {
-  if (player.countMode === "total") return Math.max(0, Math.trunc(player.totalCents));
-  return chips.reduce((s, c) => s + (player.chipCounts[c.id] ?? 0) * c.valueCents, 0);
 }
 
 function blankPlayer(name: string, color: string, paidCash: boolean): GamePlayer {

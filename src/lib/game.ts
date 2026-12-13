@@ -68,6 +68,18 @@ export function seatsFromGame(game: Game, chips: SnapChip[]): Seat[] {
   }));
 }
 
+/** The record written to standings. Same stack value the count and settle screens show. */
+export function savedPlayers(game: Game, chips: SnapChip[]): SavedGame["players"] {
+  return game.players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    color: p.color,
+    paidCash: p.paidCash,
+    buyInCents: playerInCents(p, game.buyInCents, game.rebuys),
+    finalCents: playerStackCents(p, chips),
+  }));
+}
+
 export function seatsFromSaved(game: SavedGame): Seat[] {
   return game.players.map((p) => ({
     id: p.id,
