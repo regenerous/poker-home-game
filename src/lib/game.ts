@@ -95,6 +95,42 @@ export function countedOnTable(game: Pick<Game, "players" | "buyInCents" | "rebu
   return game.players.filter((p) => !isCashedOut(p)).reduce((s, p) => s + playerStackCents(p, chips), 0);
 }
 
+/** Colors that went out in the opening deal. */
+export function dealtColorIds(stack: Record<string, number> | null | undefined): string[] {
+  return Object.entries(stack ?? {})
+    .filter(([, count]) => count > 0)
+    .map(([id]) => id);
+}
+
+/** Colors to show while counting: the opening deal, plus any added later tonight. */
+export function visibleCountChips(chips: SnapChip[], stack: Record<string, number> | null | undefined, extraIds: string[] | undefined): SnapChip[] {
+  const show = new Set([...dealtColorIds(stack), ...(extraIds ?? [])]);
+  return chips.filter((chip) => show.has(chip.id)).sort((a, b) => a.valueCents - b.valueCents || a.name.localeCompare(b.name));
+}
+
+export function hiddenCountChips(chips: SnapChip[], stack: Record<string, number> | null | undefined, extraIds: string[] | undefined): SnapChip[] {
+  const show = new Set(visibleCountChips(chips, stack, extraIds).map((chip) => chip.id));
+  return chips.filter((chip) => !show.has(chip.id)).sort((a, b) => a.valueCents - b.valueCents || a.name.localeCompare(b.name));
+}
+
+/** How many of one color this player is claiming. A dollar total has no per-color count. */
+export function playerColorCount(player: GamePlayer, chip: SnapChip): number {
+  if (player.countMode === "total") return 0;
+  if (player.countMode === "weight") {
+    if (!chip.weightCg) return 0;
+    return countFromWeight(player.chipWeights?.[chip.id] ?? 0, chip.weightCg).count;
+  }
+  return player.chipCounts[chip.id] ?? 0;
+}
+
+/** Colors whose combined count is more than the box holds. A color-up past what was dealt is fine. */
+export function colorsOverOwned(players: GamePlayer[], chips: SnapChip[]): { id: string; name: string; counted: number; owned: number }[] {
+  return chips.flatMap((chip) => {
+    const counted = players.reduce((sum, player) => sum + playerColorCount(player, chip), 0);
+    return counted > chip.owned ? [{ id: chip.id, name: chip.name, counted, owned: chip.owned }] : [];
+  });
+}
+
 export function seatsFromGame(game: Game, chips: SnapChip[]): Seat[] {
   return game.players.map((p) => ({
     id: p.id,

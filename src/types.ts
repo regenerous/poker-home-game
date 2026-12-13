@@ -68,6 +68,8 @@ export type Game = {
   startedAt?: string | null;
   /** When the cards stopped, at End Game. */
   endedAt?: string | null;
+  /** Colors added during the count that were not in the starting stack. Kept for every player tonight. */
+  extraColorIds?: string[];
 };
 
 export type SavedGame = {

@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { cashedOutCents, countedOnTable, isCashedOut, playerStackCents, tableTargetCents } from "../lib/game";
+import { cashedOutCents, colorsOverOwned, countedOnTable, hiddenCountChips, isCashedOut, playerStackCents, tableTargetCents, visibleCountChips } from "../lib/game";
 import { formatMoney } from "../lib/money";
 import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
 import {
   bumpChip,
   confirmPlayer,
   goToStep,
+  hideColor,
   openSettle,
+  revealColor,
   setCountMode,
   setCounting,
   setChipWeight,
@@ -19,11 +21,14 @@ import { Avatar, Check, ChipFace, MoneyField, Nav, PlainInput, StepButton, Stepp
 export function CountScreen() {
   const app = useApp();
   const { game } = app;
-  const chips = (game.chips ?? []).filter((c) => c.included).sort((a, b) => a.valueCents - b.valueCents);
+  const allChips = game.chips ?? [];
+  const chips = visibleCountChips(allChips, game.stack, game.extraColorIds);
+  const hidden = hiddenCountChips(allChips, game.stack, game.extraColorIds);
+  const over = colorsOverOwned(game.players, allChips);
   const playing = game.players.filter((p) => !isCashedOut(p));
-  const pot = tableTargetCents(game, game.chips ?? []);
-  const counted = countedOnTable(game, game.chips ?? []);
-  const walked = cashedOutCents(game, game.chips ?? []);
+  const pot = tableTargetCents(game, allChips);
+  const counted = countedOnTable(game, allChips);
+  const walked = cashedOutCents(game, allChips);
   const diff = pot - counted;
   const allDone = playing.length > 0 && playing.every((p) => p.confirmed);
   const balanced = allDone && diff === 0;
@@ -71,6 +76,11 @@ export function CountScreen() {
           <div style={{ width: `${pct}%`, background: balanced ? "var(--acc)" : "var(--amber)" }} />
         </div>
         {walked > 0 && <p className="t2" style={{ marginTop: 8 }}>{formatMoney(walked)} already walked with players who cashed out.</p>}
+        {over.map((row) => (
+          <p className="t2" key={row.id} style={{ marginTop: 8, color: "var(--amber)" }}>
+            {row.counted} {row.name} counted, and the set only has {row.owned}.
+          </p>
+        ))}
       </div>
 
       {done.length > 0 && (
@@ -91,7 +101,7 @@ export function CountScreen() {
               </div>
             </div>
             <div className="money" style={{ color: balanced ? "var(--acc)" : "var(--amber)", fontWeight: 800, fontSize: 19 }} data-testid={`total-${active.name}`}>
-              {formatMoney(playerStackCents(active, chips))}
+              {formatMoney(playerStackCents(active, allChips))}
             </div>
           </div>
           <div className="pad">
@@ -108,29 +118,47 @@ export function CountScreen() {
             </div>
           </div>
           {active.countMode === "weight" ? (
-            <WeightCount playerId={active.id} weights={active.chipWeights ?? {}} chips={chips} onChange={setChipWeight} />
+            <WeightCount
+              playerId={active.id}
+              weights={active.chipWeights ?? {}}
+              chips={chips}
+              extraIds={game.extraColorIds ?? []}
+              onChange={setChipWeight}
+              onAdd={revealColor}
+              onRemove={hideColor}
+              hidden={hidden}
+            />
           ) : active.countMode === "total" ? (
             <MoneyField className="total-field" cents={active.totalCents} label={`${active.name} chip total`} onChange={(c) => setPlayerTotal(active.id, c)} max={5000000} />
           ) : (
-            chips.map((c) => {
-              const n = active.chipCounts[c.id] ?? 0;
-              return (
-                <div className="row" key={c.id} style={{ minHeight: 44, padding: "4px 12px" }}>
-                  <ChipFace chip={c} size={30} />
-                  <div className="grow" style={{ fontSize: 15, fontWeight: 600 }}>
-                    {c.name} <span style={{ color: "var(--sub)", fontWeight: 500, fontSize: 13 }}>{formatMoney(c.valueCents)}</span>
-                  </div>
-                  <div className="money count-sub">{formatMoney(n * c.valueCents)}</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <StepButton sign="−" label={`Fewer ${c.name}`} onClick={() => bumpChip(active.id, c.id, -1)} />
-                    <div className="money" style={{ width: 28, textAlign: "center", fontSize: 18, fontWeight: 800 }}>
-                      {n}
+            <>
+              {chips.map((c) => {
+                const n = active.chipCounts[c.id] ?? 0;
+                const extra = (game.extraColorIds ?? []).includes(c.id);
+                return (
+                  <div className="row" key={c.id} style={{ minHeight: 44, padding: "4px 12px" }}>
+                    <ChipFace chip={c} size={30} />
+                    <div className="grow" style={{ fontSize: 15, fontWeight: 600 }}>
+                      {c.name} <span style={{ color: "var(--sub)", fontWeight: 500, fontSize: 13 }}>{formatMoney(c.valueCents)}</span>
                     </div>
-                    <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => bumpChip(active.id, c.id, 1)} />
+                    <div className="money count-sub">{formatMoney(n * c.valueCents)}</div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      {extra && n === 0 && (
+                        <button type="button" className="linkish" aria-label={`Remove ${c.name}`} onClick={() => hideColor(c.id)}>
+                          Remove
+                        </button>
+                      )}
+                      <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => bumpChip(active.id, c.id, -1)} />
+                      <div className="money" style={{ width: 28, textAlign: "center", fontSize: 18, fontWeight: 800 }}>
+                        {n}
+                      </div>
+                      <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => bumpChip(active.id, c.id, 1)} />
+                    </div>
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+              <AddColor hidden={hidden} onAdd={revealColor} />
+            </>
           )}
           <div style={{ padding: "8px 12px 12px" }}>
             <button type="button" className="btn sec2" onClick={() => confirmPlayer(active.id)}>
@@ -190,12 +218,20 @@ function WeightCount({
   playerId,
   weights,
   chips,
+  extraIds,
+  hidden,
   onChange,
+  onAdd,
+  onRemove,
 }: {
   playerId: string;
   weights: Record<string, number>;
   chips: SnapChip[];
+  extraIds: string[];
+  hidden: SnapChip[];
   onChange: (playerId: string, chipId: string, cg: number) => void;
+  onAdd: (id: string) => void;
+  onRemove: (id: string) => void;
 }) {
   return (
     <div style={{ padding: "0 4px 8px" }}>
@@ -204,12 +240,18 @@ function WeightCount({
         const each = c.weightCg ?? 0;
         const pile = weights[c.id] ?? 0;
         const result = each > 0 ? countFromWeight(pile, each) : null;
+        const extra = extraIds.includes(c.id);
         return (
           <div className="row" key={c.id} style={{ minHeight: 56, padding: "8px 8px" }}>
             <ChipFace chip={c} size={30} />
             <div className="grow">
               <div className="t1" style={{ fontSize: 16 }}>
                 {c.name}
+                {extra && pile === 0 && (
+                  <button type="button" className="linkish" style={{ marginLeft: 8 }} aria-label={`Remove ${c.name}`} onClick={() => onRemove(c.id)}>
+                    Remove
+                  </button>
+                )}
               </div>
               {each > 0 ? (
                 <div className={result?.uncertain ? "t2" : "t2"} style={result?.uncertain ? { color: "var(--amber)" } : undefined}>
@@ -233,6 +275,31 @@ function WeightCount({
           </div>
         );
       })}
+      <AddColor hidden={hidden} onAdd={onAdd} />
+    </div>
+  );
+}
+
+export function AddColor({ hidden, onAdd }: { hidden: SnapChip[]; onAdd: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!hidden.length) return null;
+  return (
+    <div style={{ padding: "4px 12px 8px" }}>
+      <button type="button" className="linkish acc" data-testid="add-color" onClick={() => setOpen((value) => !value)}>
+        + Add color
+      </button>
+      {open && (
+        <div className="card" style={{ marginTop: 8 }}>
+          {hidden.map((chip) => (
+            <button key={chip.id} type="button" className="row" onClick={() => { onAdd(chip.id); setOpen(false); }}>
+              <ChipFace chip={chip} size={28} />
+              <div className="grow t1" style={{ fontSize: 16 }}>
+                {chip.name} <span style={{ color: "var(--sub)", fontWeight: 500 }}>{formatMoney(chip.valueCents)}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

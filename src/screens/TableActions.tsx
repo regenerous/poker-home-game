@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { planRebuy, playerInCents, playerStackCents } from "../lib/game";
+import { hiddenCountChips, planRebuy, playerInCents, playerStackCents, visibleCountChips } from "../lib/game";
 import { cashOutLine } from "../lib/leaderboard";
 import { formatMoney } from "../lib/money";
 import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
-import { cashOutPlayer, joinPlayer, useApp } from "../store";
+import { cashOutPlayer, hideColor, joinPlayer, revealColor, useApp } from "../store";
+import { AddColor } from "./Count";
 import type { GamePlayer, SnapChip } from "../types";
 import { ChipFace, MoneyField, PlainInput, Sheet, StepButton, Toggle } from "../ui";
 
@@ -75,7 +76,9 @@ export function JoinSheet({ onClose }: { onClose: () => void }) {
 
 export function CashOutSheet({ player, onClose }: { player: GamePlayer; onClose: () => void }) {
   const app = useApp();
-  const chips = (app.game.chips ?? []).filter((c) => c.included).sort((a, b) => a.valueCents - b.valueCents);
+  const allChips = app.game.chips ?? [];
+  const chips = visibleCountChips(allChips, app.game.stack, app.game.extraColorIds);
+  const hidden = hiddenCountChips(allChips, app.game.stack, app.game.extraColorIds);
   const weighed = chips.some((c) => (c.weightCg ?? 0) > 0);
   const [mode, setMode] = useState<GamePlayer["countMode"]>(weighed ? "weight" : "chips");
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -116,22 +119,34 @@ export function CashOutSheet({ player, onClose }: { player: GamePlayer; onClose:
           {mode === "total" ? (
             <MoneyField cents={total} label={`${player.name} cash-out total`} onChange={setTotal} max={5000000} />
           ) : mode === "weight" ? (
-            <WeightDraft chips={chips} weights={weights} onChange={setWeights} />
+            <>
+              <WeightDraft chips={chips} weights={weights} extraIds={app.game.extraColorIds ?? []} onChange={setWeights} onRemove={hideColor} />
+              <AddColor hidden={hidden} onAdd={revealColor} />
+            </>
           ) : (
-            chips.map((c) => {
-              const n = counts[c.id] ?? 0;
-              return (
-                <div className="row" key={c.id} style={{ paddingLeft: 0, paddingRight: 0 }}>
-                  <ChipFace chip={c} size={28} />
-                  <div className="grow t1" style={{ fontSize: 16 }}>
-                    {c.name}
+            <>
+              {chips.map((c) => {
+                const n = counts[c.id] ?? 0;
+                const extra = (app.game.extraColorIds ?? []).includes(c.id);
+                return (
+                  <div className="row" key={c.id} style={{ paddingLeft: 0, paddingRight: 0 }}>
+                    <ChipFace chip={c} size={28} />
+                    <div className="grow t1" style={{ fontSize: 16 }}>
+                      {c.name}
+                    </div>
+                    {extra && n === 0 && (
+                      <button type="button" className="linkish" aria-label={`Remove ${c.name}`} onClick={() => hideColor(c.id)}>
+                        Remove
+                      </button>
+                    )}
+                    <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => setCounts({ ...counts, [c.id]: Math.max(0, n - 1) })} />
+                    <div className="stack-count" style={{ width: 32 }}>{n}</div>
+                    <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => setCounts({ ...counts, [c.id]: n + 1 })} />
                   </div>
-                  <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => setCounts({ ...counts, [c.id]: Math.max(0, n - 1) })} />
-                  <div className="stack-count" style={{ width: 32 }}>{n}</div>
-                  <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => setCounts({ ...counts, [c.id]: n + 1 })} />
-                </div>
-              );
-            })
+                );
+              })}
+              <AddColor hidden={hidden} onAdd={revealColor} />
+            </>
           )}
           <p className="note">
             Walking with {formatMoney(finalCents)}. Money still on the table drops by that amount.
@@ -183,11 +198,15 @@ function GramBox({ cg, label, onCommit }: { cg: number; label: string; onCommit:
 function WeightDraft({
   chips,
   weights,
+  extraIds,
   onChange,
+  onRemove,
 }: {
   chips: SnapChip[];
   weights: Record<string, number>;
+  extraIds: string[];
   onChange: (next: Record<string, number>) => void;
+  onRemove: (id: string) => void;
 }) {
   return (
     <div>
@@ -196,11 +215,19 @@ function WeightDraft({
         const each = c.weightCg ?? 0;
         const pile = weights[c.id] ?? 0;
         const result = each > 0 ? countFromWeight(pile, each) : null;
+        const extra = extraIds.includes(c.id);
         return (
           <div className="row" key={c.id} style={{ paddingLeft: 0, paddingRight: 0 }}>
             <ChipFace chip={c} size={28} />
             <div className="grow">
-              <div className="t1" style={{ fontSize: 16 }}>{c.name}</div>
+              <div className="t1" style={{ fontSize: 16 }}>
+                {c.name}
+                {extra && pile === 0 && (
+                  <button type="button" className="linkish" style={{ marginLeft: 8 }} aria-label={`Remove ${c.name}`} onClick={() => onRemove(c.id)}>
+                    Remove
+                  </button>
+                )}
+              </div>
               <div className="t2" style={result?.uncertain ? { color: "var(--amber)" } : undefined}>
                 {each <= 0 ? "Add a weight in Chips" : pile === 0 ? `${formatGrams(each)} g each` : result?.uncertain ? `≈ ${result.count} (check)` : `${result?.count ?? 0} chips`}
               </div>

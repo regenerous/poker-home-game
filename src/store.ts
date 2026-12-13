@@ -440,6 +440,19 @@ export function setChipCount(playerId: string, chipId: string, count: number) {
   });
 }
 
+export function revealColor(chipId: string) {
+  const extra = state.game.extraColorIds ?? [];
+  if (extra.includes(chipId)) return;
+  if ((state.game.stack?.[chipId] ?? 0) > 0) return;
+  patchGame({ ...state.game, extraColorIds: [...extra, chipId] });
+}
+
+export function hideColor(chipId: string) {
+  const used = state.game.players.some((player) => (player.chipCounts[chipId] ?? 0) > 0 || (player.chipWeights?.[chipId] ?? 0) > 0);
+  if (used) return;
+  patchGame({ ...state.game, extraColorIds: (state.game.extraColorIds ?? []).filter((id) => id !== chipId) });
+}
+
 export function setChipWeight(playerId: string, chipId: string, cg: number) {
   patchGame({
     ...state.game,
@@ -801,6 +814,7 @@ function migrateRebuys(game: Game): Game {
       openingChips: p.openingChips ?? null,
       cashedOutAt: p.cashedOutAt ?? null,
     })),
+    extraColorIds: game.extraColorIds ?? [],
   };
 }
 

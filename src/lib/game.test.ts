@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedCents, dollarsForTotalMode, playerInCents, playerStackCents, planRebuy, potCents, savedPlayers, seatsFromGame } from "./game";
+import { colorsOverOwned, countedCents, dollarsForTotalMode, playerInCents, playerStackCents, planRebuy, potCents, savedPlayers, seatsFromGame } from "./game";
 import { defaultChipSet, valueCents } from "./chips";
 import { standings } from "./standings";
 import type { Game, GamePlayer, SavedGame, SnapChip } from "../types";
@@ -101,6 +101,28 @@ function night(players: GamePlayer[], chips: SnapChip[]): Game {
     countingId: null,
   };
 }
+
+describe("coloring up", () => {
+  it("keeps the dollar total when whites become a black, and the night still sums to zero", () => {
+    const chips: SnapChip[] = [
+      face("white", 100, 0),
+      face("black", 2000, 0),
+    ];
+    const colored = seat("hugo", "Hugo", { chipCounts: { white: 0, black: 1 } });
+    const plain = seat("mom", "Mom", { chipCounts: { white: 20 } });
+    expect(playerStackCents(colored, chips)).toBe(2000);
+    expect(playerStackCents(plain, chips)).toBe(2000);
+    const game = night([colored, plain], chips);
+    expect(countedCents(game, chips)).toBe(potCents(game));
+    const nets = seatsFromGame(game, chips).map((s) => s.finalCents - s.buyInCents);
+    expect(nets.reduce((sum, net) => sum + net, 0)).toBe(0);
+    expect(colorsOverOwned([colored, plain], chips)).toEqual([]);
+    const tooMany = seat("sam", "Sam", { chipCounts: { black: 3 } });
+    expect(colorsOverOwned([{ ...tooMany, chipCounts: { black: 3 } }, colored], chips.map((c) => (c.id === "black" ? { ...c, owned: 1 } : c)))).toEqual([
+      { id: "black", name: "black", counted: 4, owned: 1 },
+    ]);
+  });
+});
 
 describe("rebuys", () => {
   it("adds a custom rebuy on top of the opening buy-in", () => {
