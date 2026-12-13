@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { colorsOverOwned, countedCents, dollarsForTotalMode, playerInCents, playerStackCents, planRebuy, potCents, savedPlayers, seatsFromGame } from "./game";
+import {
+  cashCollectedCents,
+  chipsDealt,
+  chipsRemaining,
+  colorsOverOwned,
+  countedCents,
+  dollarsForTotalMode,
+  handoffFits,
+  handoffStatus,
+  handoffValue,
+  handoffWarning,
+  playerInCents,
+  playerStackCents,
+  potCents,
+  savedPlayers,
+  seatsFromGame,
+  suggestHandoff,
+} from "./game";
 import { defaultChipSet, valueCents } from "./chips";
 import { standings } from "./standings";
 import type { Game, GamePlayer, SavedGame, SnapChip } from "../types";
@@ -125,21 +142,56 @@ describe("coloring up", () => {
 });
 
 describe("rebuys", () => {
+  const chips: SnapChip[] = defaultChipSet().chips.map((c) => ({
+    ...c,
+    valueCents: valueCents(c.label, "cents"),
+  }));
+
   it("adds a custom rebuy on top of the opening buy-in", () => {
     const player = { id: "hugo", buyIns: 1 };
-    const rebuys = [{ playerId: "hugo", cents: 1500, chips: {} }];
+    const rebuys = [{ playerId: "hugo", cents: 1500, chips: { black: 15 } }];
     expect(playerInCents(player, 2000, rebuys)).toBe(3500);
   });
 
-  it("plans the opening stack when the rebuy matches the buy-in", () => {
-    const chips: SnapChip[] = defaultChipSet().chips.map((c) => ({
-      ...c,
-      valueCents: valueCents(c.label, "cents"),
-    }));
+  it("adds a paid rebuy to the cash in the bank and the chips out of the box", () => {
+    const ethan = seat("ethan", "Ethan", { paidCash: true, buyIns: 1 });
+    const mom = seat("mom", "Mom", { paidCash: false, buyIns: 1 });
+    const rebuys = [{ playerId: "ethan", cents: 1500, chips: { black: 10, blue: 10 } }];
+    const game = { players: [ethan, mom], buyInCents: 1000, rebuys };
+    expect(playerInCents(ethan, 1000, rebuys)).toBe(2500);
+    expect(cashCollectedCents(game)).toBe(2500);
+    expect(potCents(game)).toBe(3500);
+    const dealt = chipsDealt([ethan, mom], { black: 10 }, rebuys);
+    expect(dealt.black).toBe(10 + 10 + 10);
+    expect(dealt.blue).toBe(10);
+  });
+
+  it("keeps a late joiner's custom stake instead of the table buy-in", () => {
+    const player = seat("leo", "Leo", { buyIns: 1, stakeCents: 1500 });
+    expect(playerInCents(player, 1000, [])).toBe(1500);
+    expect(playerInCents({ ...player, stakeCents: 1500 }, 1000, [{ playerId: "leo", cents: 1000, chips: {} }])).toBe(2500);
+  });
+
+  it("suggests a starting stack from the chips still in the box", () => {
     const stack = { white: 15, red: 17, green: 8, blue: 8, black: 8, pink: 1, yellow: 0 };
-    const plan = planRebuy(2000, { buyInCents: 2000, stack, players: [{ id: "a" } as never, { id: "b" } as never], rebuys: [] }, chips);
-    expect(plan.impossible).toBe(false);
-    expect(plan.lines.find((l) => l.chip.id === "pink")?.give).toBe(1);
-    expect(plan.lines.reduce((s, l) => s + l.give * l.chip.valueCents, 0)).toBe(2000);
+    const players = [{ openingChips: null }, { openingChips: null }];
+    const left = chipsRemaining(chips, players, stack, []);
+    const suggestion = suggestHandoff(2000, chips, left);
+    expect(suggestion.exact).toBe(true);
+    expect(handoffValue(suggestion.counts, chips)).toBe(2000);
+    expect(handoffFits(suggestion.counts, left)).toBe(true);
+    expect(handoffStatus(2000, 2000)).toEqual({ tone: "ok", label: "$20.00 of $20.00 ✓" });
+    expect(handoffStatus(1800, 2000).label).toBe("$2.00 short");
+    expect(handoffStatus(2150, 2000).label).toBe("$1.50 over");
+  });
+
+  it("names the colors the box can no longer spare", () => {
+    const left = Object.fromEntries(chips.map((chip) => [chip.id, chip.id === "pink" || chip.id === "yellow" ? chip.owned : 0]));
+    const suggestion = suggestHandoff(15, chips, left);
+    expect(suggestion.exact).toBe(false);
+    expect(suggestion.shortNames).toContain("White");
+    expect(handoffWarning(suggestion.shortNames, 15)).toMatch(/^Box is short on .+ Pick other chips\.$/);
+    expect(suggestion.counts.white ?? 0).toBe(0);
+    expect(handoffFits(suggestion.counts, left)).toBe(true);
   });
 });

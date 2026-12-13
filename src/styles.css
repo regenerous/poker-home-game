@@ -729,6 +729,49 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
   max-height: min(78dvh, 680px);
   overflow: auto;
 }
+.sheet.handoff-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Stay under the status bar and above the scrim's home-indicator padding. */
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 24px);
+}
+.handoff-sheet .sheet-scroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 0 1 auto;
+  overscroll-behavior: contain;
+}
+.handoff-sheet .sheet-actions { flex: none; margin-top: 8px; }
+.handoff-amount { flex-wrap: wrap; padding: 2px 0 6px; gap: 8px; }
+.handoff-amount > .t1 {
+  flex: 0 0 auto;
+  overflow: visible;
+  text-overflow: clip;
+}
+.handoff-sheet .buy-field {
+  width: auto;
+  flex: 1 1 72px;
+  min-width: 0;
+  font-size: 20px;
+}
+.handoff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.handoff-warn {
+  margin: 0 0 8px;
+  color: var(--amber);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 18px;
+}
+.handoff-chips { margin-bottom: 2px; }
+.handoff-chips .t1 { font-size: 16px; }
+.handoff-value { color: var(--sub); font-weight: 500; }
 .grip { width: 36px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.18); margin: 4px auto 8px; }
 .sheet-title { font-size: 20px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 8px; }
 .tips { margin: 4px 0 12px; padding-left: 18px; color: var(--sub); font-size: 14px; line-height: 1.45; }

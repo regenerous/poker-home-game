@@ -1,11 +1,12 @@
-import { useState } from "react";
-import { hiddenCountChips, planRebuy, playerInCents, playerStackCents, visibleCountChips } from "../lib/game";
+import { useMemo, useState } from "react";
+import { chipsRemaining, hiddenCountChips, playerInCents, playerStackCents, visibleCountChips } from "../lib/game";
 import { cashOutLine } from "../lib/leaderboard";
 import { formatMoney } from "../lib/money";
 import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
 import { capitalizeName } from "../lib/names";
 import { cashOutPlayer, hideColor, joinPlayer, revealColor, useApp } from "../store";
 import { AddColor } from "./Count";
+import { HandoffEditor, useChipHandoff } from "./Handoff";
 import type { GamePlayer, SnapChip } from "../types";
 import { ChipFace, EditableCount, MoneyField, PlainInput, Sheet, StepButton, Toggle } from "../ui";
 
@@ -17,52 +18,50 @@ export function JoinSheet({ onClose }: { onClose: () => void }) {
   const [paidCash, setPaidCash] = useState(false);
   const seated = new Set(game.players.map((p) => p.name.toLowerCase()));
   const regulars = app.roster.filter((r) => !seated.has(r.name.toLowerCase()));
-  const plan = planRebuy(game.buyInCents, game, chips);
+  const left = useMemo(
+    () => chipsRemaining(chips, game.players, game.stack, game.rebuys),
+    [chips, game.players, game.stack, game.rebuys],
+  );
+  const handoff = useChipHandoff(chips, left, game.buyInCents, game.bbCents);
+  const seatedName = capitalizeName(name.trim());
 
   return (
-    <Sheet title="Seat a new player" onClose={onClose}>
-      <label className="field">
-        Name
-        <PlainInput className="plain-field" aria-label="New player name" autoCapitalize="words" value={name} placeholder="Name" onChange={(e) => setName(e.target.value)} />
-      </label>
-      {regulars.length > 0 && (
-        <div className="regulars" style={{ marginBottom: 12 }}>
-          {regulars.map((r) => (
-            <button key={r.id} type="button" onClick={() => setName(capitalizeName(r.name))}>
-              + {capitalizeName(r.name)}
-            </button>
-          ))}
+    <Sheet title="Seat a new player" className="handoff-sheet" onClose={onClose}>
+      <div className="sheet-scroll">
+        <label className="field">
+          Name
+          <PlainInput className="plain-field" aria-label="New player name" autoCapitalize="words" value={name} placeholder="Name" onChange={(e) => setName(e.target.value)} />
+        </label>
+        {regulars.length > 0 && (
+          <div className="regulars" style={{ marginBottom: 12 }}>
+            {regulars.map((r) => (
+              <button key={r.id} type="button" onClick={() => setName(capitalizeName(r.name))}>
+                + {capitalizeName(r.name)}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="row" style={{ paddingLeft: 0, paddingRight: 0 }}>
+          <div className="grow">
+            <div className="t1">Paid cash?</div>
+            <div className="t2">{paidCash ? "Handing cash for chips" : "No cash — settle at the end"}</div>
+          </div>
+          <Toggle on={paidCash} label="Paid cash for the buy-in" onChange={setPaidCash} />
         </div>
-      )}
-      <div className="row" style={{ paddingLeft: 0, paddingRight: 0 }}>
-        <div className="grow">
-          <div className="t1">Buy-in {formatMoney(game.buyInCents)}</div>
-          <div className="t2">{paidCash ? "Handing cash for chips" : "No cash — settle at the end"}</div>
-        </div>
-        <Toggle on={paidCash} label="Paid cash for the buy-in" onChange={setPaidCash} />
+        <HandoffEditor
+          handoff={handoff}
+          amountLabel="Buy-in"
+          caption={seatedName ? `Hand ${seatedName} these chips.` : "Hand them these chips."}
+        />
       </div>
-      <p className="note">Hand over the same starting stack. They keep these chips.</p>
-      {plan.short && <p className="note">The box is short. Hand over what is left. The buy-in is still {formatMoney(game.buyInCents)}.</p>}
-      {plan.impossible && <p className="note">{plan.suggestion}</p>}
-      {plan.lines.map((line) => (
-        <div className="handoff" key={line.chip.id}>
-          <span>
-            {line.chip.name} · {formatMoney(line.chip.valueCents)}
-          </span>
-          <b>
-            ×{line.give}
-            {line.give < line.want ? ` of ${line.want}` : ""}
-          </b>
-        </div>
-      ))}
       <div className="sheet-actions">
         <button
           type="button"
           className="btn"
           data-testid="seat-player"
-          disabled={!name.trim() || plan.impossible}
+          disabled={!name.trim() || handoff.status.tone !== "ok"}
           onClick={() => {
-            if (joinPlayer(name, paidCash)) onClose();
+            if (joinPlayer(name, paidCash, { cents: handoff.amount, chips: handoff.counts })) onClose();
           }}
         >
           Seat them

@@ -321,10 +321,20 @@ export function MoneyField({
   );
 }
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({
+  title,
+  onClose,
+  children,
+  className,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  className?: string;
+}) {
   return createPortal(
     <div className="scrim" onClick={onClose} role="presentation">
-      <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div className={className ? `sheet ${className}` : "sheet"} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="grip" />
         <div className="sheet-title">{title}</div>
         {children}

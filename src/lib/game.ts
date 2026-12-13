@@ -1,5 +1,6 @@
 import { valueCents, type ChipSet } from "./chips";
-import { buildStack } from "./stacks";
+import { buildStack, stackValue, type StackChip } from "./stacks";
+import { formatMoney } from "./money";
 import { countFromWeight } from "./weight";
 import type { Game, GamePlayer, Rebuy, SavedGame, SnapChip } from "../types";
 import type { Seat } from "./settle";
@@ -35,9 +36,14 @@ export function fullBuyIns(player: Pick<GamePlayer, "id" | "buyIns">, buyInCents
   return Math.max(0, player.buyIns) + extras;
 }
 
-export function playerInCents(player: Pick<GamePlayer, "id" | "buyIns">, buyInCents: number, rebuys: Rebuy[]): number {
+export function playerInCents(
+  player: Pick<GamePlayer, "id" | "buyIns"> & { stakeCents?: number | null },
+  buyInCents: number,
+  rebuys: Rebuy[],
+): number {
   const extra = rebuys.filter((r) => r.playerId === player.id).reduce((s, r) => s + r.cents, 0);
-  return player.buyIns * buyInCents + extra;
+  const base = player.stakeCents != null ? player.stakeCents : Math.max(0, player.buyIns) * buyInCents;
+  return base + extra;
 }
 
 export function potCents(game: Pick<Game, "players" | "buyInCents" | "rebuys">): number {
@@ -166,17 +172,6 @@ export function seatsFromSaved(game: SavedGame): Seat[] {
   }));
 }
 
-export type Handoff = { chip: SnapChip; want: number; give: number };
-
-export type RebuyPlan = {
-  lines: Handoff[];
-  /** Every wanted chip is still in the box, and the chips add up to the rebuy. */
-  exact: boolean;
-  short: boolean;
-  impossible: boolean;
-  suggestion: string;
-};
-
 /** Chips already out of the box. Starters took the opening stack; late joiners took what was handed over. */
 export function chipsDealt(
   players: Pick<GamePlayer, "openingChips">[],
@@ -197,56 +192,90 @@ export function chipsDealt(
   return dealt;
 }
 
-/**
- * Chips to hand over for a rebuy. The player keeps what is already in front
- * of them. When the amount is the buy-in, use that same starting stack.
- * Any other amount is built from whatever is still in the box.
- */
-export function planRebuy(
-  amountCents: number,
-  game: Pick<Game, "buyInCents" | "stack" | "players" | "rebuys">,
+/** Chips of each color still in the box. */
+export function chipsRemaining(
   chips: SnapChip[],
-): RebuyPlan {
-  const dealt = chipsDealt(game.players, game.stack, game.rebuys);
-  const leftOf = (id: string, owned: number) => Math.max(0, owned - (dealt[id] ?? 0));
-  const stack = game.stack ?? {};
+  players: Pick<GamePlayer, "openingChips">[],
+  stack: Record<string, number> | null,
+  rebuys: Rebuy[],
+): Record<string, number> {
+  const dealt = chipsDealt(players, stack, rebuys);
+  const left: Record<string, number> = {};
+  for (const chip of chips) left[chip.id] = Math.max(0, chip.owned - (dealt[chip.id] ?? 0));
+  return left;
+}
 
-  let wanted: Record<string, number> = {};
-  if (amountCents === game.buyInCents && Object.values(stack).some((n) => n > 0)) {
-    wanted = { ...stack };
-  } else {
-    const plan = buildStack(
-      amountCents,
-      1,
-      chips.map((c) => ({
-        id: c.id,
-        name: c.name,
-        label: c.label,
-        valueCents: c.valueCents,
-        owned: leftOf(c.id, c.owned),
-        included: (c.included || (stack[c.id] ?? 0) > 0) && c.valueCents > 0 && leftOf(c.id, c.owned) > 0,
-      })),
-    );
-    if (!plan.ok) {
-      return { lines: [], exact: false, short: false, impossible: true, suggestion: plan.suggestion };
-    }
-    wanted = plan.counts;
+export type HandoffSuggestion = {
+  counts: Record<string, number>;
+  /** The suggested chips add up to the amount and fit in the box. */
+  exact: boolean;
+  /** Colors the full-box stack wanted, and the box no longer has. */
+  shortNames: string[];
+};
+
+/**
+ * A starting stack for one player, built only from chips still in the box.
+ * When that exact stack does not exist, the counts are the full-box stack
+ * clamped to what is left, and `shortNames` lists the colors that ran out.
+ */
+export function suggestHandoff(amountCents: number, chips: SnapChip[], left: Record<string, number>): HandoffSuggestion {
+  const toStack = (ownedFor: (chip: SnapChip) => number, included: (chip: SnapChip) => boolean): StackChip[] =>
+    chips.map((chip) => ({
+      id: chip.id,
+      name: chip.name,
+      label: chip.label,
+      valueCents: chip.valueCents,
+      owned: Math.max(0, ownedFor(chip)),
+      included: included(chip),
+    }));
+  const available = toStack(
+    (chip) => left[chip.id] ?? 0,
+    (chip) => chip.included && chip.valueCents > 0 && (left[chip.id] ?? 0) > 0,
+  );
+  const fit = buildStack(amountCents, 1, available);
+  if (fit.ok) return { counts: fit.counts, exact: true, shortNames: [] };
+
+  const ideal = buildStack(
+    amountCents,
+    1,
+    toStack(
+      (chip) => chip.owned,
+      (chip) => chip.included && chip.valueCents > 0 && chip.owned > 0,
+    ),
+  );
+  const counts: Record<string, number> = {};
+  const shortNames: string[] = [];
+  for (const chip of chips) {
+    const want = ideal.ok ? (ideal.counts[chip.id] ?? 0) : 0;
+    const have = Math.max(0, left[chip.id] ?? 0);
+    counts[chip.id] = Math.min(want, have);
+    if (want > have) shortNames.push(chip.name);
   }
+  return { counts, exact: false, shortNames };
+}
 
-  const lines = chips
-    .filter((c) => (wanted[c.id] ?? 0) > 0)
-    .map((c) => {
-      const want = wanted[c.id] ?? 0;
-      const left = leftOf(c.id, c.owned);
-      return { chip: c, want, give: Math.min(want, left) };
-    });
-  const short = lines.some((l) => l.give < l.want);
-  const value = lines.reduce((s, l) => s + l.give * l.chip.valueCents, 0);
-  return {
-    lines,
-    exact: !short && value === amountCents,
-    short,
-    impossible: false,
-    suggestion: short ? "The box doesn't have a full extra stack." : "",
-  };
+export function handoffWarning(shortNames: string[], amountCents: number): string {
+  if (shortNames.length === 0) return `Can't make ${formatMoney(amountCents)} with the chips left.`;
+  return `Box is short on ${joinNames(shortNames)}. Pick other chips.`;
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+export function handoffStatus(totalCents: number, amountCents: number): { tone: "short" | "over" | "ok"; label: string } {
+  const gap = totalCents - amountCents;
+  if (gap === 0) return { tone: "ok", label: `${formatMoney(totalCents)} of ${formatMoney(amountCents)} ✓` };
+  if (gap < 0) return { tone: "short", label: `${formatMoney(-gap)} short` };
+  return { tone: "over", label: `${formatMoney(gap)} over` };
+}
+
+export function handoffValue(counts: Record<string, number>, chips: SnapChip[]): number {
+  return stackValue(counts, chips);
+}
+
+export function handoffFits(counts: Record<string, number>, left: Record<string, number>): boolean {
+  return Object.entries(counts).every(([id, n]) => n >= 0 && n <= (left[id] ?? 0));
 }

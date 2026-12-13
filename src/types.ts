@@ -33,6 +33,8 @@ export type GamePlayer = {
   paidCash: boolean;
   /** How many buy-ins this player has taken. 0 until the game starts, then at least 1. */
   buyIns: number;
+  /** Money this player put in to sit down, when it is not buyIns × the game buy-in. */
+  stakeCents?: number | null;
   countMode: "chips" | "total" | "weight";
   chipCounts: Record<string, number>;
   /** Pile weight per color, in hundredths of a gram. */

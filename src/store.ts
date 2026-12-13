@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
 import { applyImport, describeBackup, type ImportChoices, type ParsedBackup } from "./lib/backup";
-import { activeChips, dollarsForTotalMode, isCashedOut, planRebuy, savedPlayers, stackInputKey } from "./lib/game";
+import { activeChips, chipsRemaining, dollarsForTotalMode, handoffFits, handoffValue, isCashedOut, savedPlayers, stackInputKey } from "./lib/game";
 import { capitalizeName } from "./lib/names";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
@@ -304,13 +304,20 @@ export function rebuy(playerId: string, cents: number, chips: Record<string, num
     showFlash("They're cashed out. Undo that before a rebuy.");
     return;
   }
+  const snap = state.game.chips ?? [];
+  const given = positiveCounts(chips);
+  const left = chipsRemaining(snap, state.game.players, state.game.stack, state.game.rebuys);
+  if (!handoffFits(given, left) || handoffValue(given, snap) !== cents) {
+    showFlash("Match the rebuy with chips from the box.");
+    return;
+  }
   patchGame({
     ...state.game,
-    rebuys: [...state.game.rebuys, { playerId, cents, chips }],
+    rebuys: [...state.game.rebuys, { playerId, cents, chips: given }],
   });
 }
 
-export function joinPlayer(name: string, paidCash: boolean): boolean {
+export function joinPlayer(name: string, paidCash: boolean, handoff?: { cents: number; chips: Record<string, number> }): boolean {
   if (state.game.step !== "live") return false;
   const trimmed = capitalizeName(name);
   if (!trimmed) return false;
@@ -326,15 +333,21 @@ export function joinPlayer(name: string, paidCash: boolean): boolean {
     showFlash("12 players is the table limit");
     return false;
   }
-  const chips = state.game.chips ?? [];
-  const plan = planRebuy(state.game.buyInCents, state.game, chips);
-  const openingChips = Object.fromEntries(plan.lines.map((line) => [line.chip.id, line.give]));
+  const snap = state.game.chips ?? [];
+  const cents = handoff?.cents ?? state.game.buyInCents;
+  const given = positiveCounts(handoff?.chips ?? {});
+  const left = chipsRemaining(snap, state.game.players, state.game.stack, state.game.rebuys);
+  if (!handoff || !handoffFits(given, left) || handoffValue(given, snap) !== cents) {
+    showFlash("Match the buy-in with chips from the box.");
+    return false;
+  }
   const known = state.roster.find((r) => r.name.toLowerCase() === trimmed.toLowerCase());
   const player = {
     ...blankPlayer(known?.name ?? trimmed, known?.color ?? nextColor(state.game.players.map((p) => p.color)), paidCash),
     buyIns: 1,
     joinedAt: new Date().toISOString(),
-    openingChips,
+    openingChips: given,
+    stakeCents: cents,
   };
   patch({
     ...state,
@@ -707,6 +720,15 @@ function uniqueSetName(base: string): string {
     if (!names.has(candidate.toLowerCase())) return candidate;
   }
   return `${base} ${uid().slice(0, 4)}`;
+}
+
+function positiveCounts(counts: Record<string, number>): Record<string, number> {
+  const next: Record<string, number> = {};
+  for (const [id, n] of Object.entries(counts)) {
+    const count = Math.trunc(n);
+    if (count > 0) next[id] = count;
+  }
+  return next;
 }
 
 function clamp(n: number, min: number, max: number): number {

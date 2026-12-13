@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { cashedOutCents, cashCollectedCents, isCashedOut, planRebuy, playerInCents, potCents, tableTargetCents } from "../lib/game";
+import { useMemo, useState } from "react";
+import { cashedOutCents, cashCollectedCents, chipsRemaining, isCashedOut, playerInCents, potCents, tableTargetCents } from "../lib/game";
 import { buyInBigBlinds, formatMoney, smallBlindOfBigBlind } from "../lib/money";
 import { cancelGame, endGame, rebuy, undoCashOut, undoRebuy, useApp } from "../store";
-import { Avatar, MoneyField, Nav, Sheet, Stepper } from "../ui";
+import { Avatar, Nav, Sheet, Stepper } from "../ui";
+import { HandoffEditor, useChipHandoff } from "./Handoff";
 import { CashOutSheet, JoinSheet, cashedLabel } from "./TableActions";
 
 export function LiveScreen() {
@@ -15,14 +16,17 @@ export function LiveScreen() {
   const rebuyCount = game.rebuys.length;
   const cashPct = pot > 0 ? Math.round((cash / pot) * 100) : 0;
   const [pending, setPending] = useState<string | null>(null);
-  const [amount, setAmount] = useState(game.buyInCents);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [joining, setJoining] = useState(false);
   const [leaving, setLeaving] = useState<string | null>(null);
   const walked = cashedOutCents(game, chips);
   const onTable = tableTargetCents(game, chips);
   const player = game.players.find((p) => p.id === pending);
-  const plan = player ? planRebuy(amount, game, chips) : null;
+  const left = useMemo(
+    () => chipsRemaining(chips, game.players, game.stack, game.rebuys),
+    [chips, game.players, game.stack, game.rebuys],
+  );
+  const handoff = useChipHandoff(chips, left, game.buyInCents, game.bbCents);
 
   return (
     <>
@@ -117,7 +121,7 @@ export function LiveScreen() {
                     className="rebuy"
                     data-testid={`rebuy-${p.name}`}
                     onClick={() => {
-                      setAmount(game.buyInCents);
+                      handoff.reset(game.buyInCents);
                       setPending(p.id);
                     }}
                   >
@@ -146,42 +150,23 @@ export function LiveScreen() {
         </div>
       </div>
 
-      {player && plan && (
-        <Sheet title={`Rebuy · ${player.name}`} onClose={() => setPending(null)}>
-          <label className="field">
-            Rebuy amount
-            <MoneyField cents={amount} label={`Rebuy amount for ${player.name}`} onChange={setAmount} min={100} max={200000} />
-          </label>
-          <p className="note">
-            {player.name} keeps every chip already in front of them. You are not taking any chips back. Hand over this extra stack, worth {formatMoney(amount)}.
-          </p>
-          {buyInBigBlinds(amount, game.bbCents) && <p className="bb-note">{buyInBigBlinds(amount, game.bbCents)}</p>}
-          {plan.impossible ? (
-            <p className="note">{plan.suggestion}</p>
-          ) : plan.short ? (
-            <p className="note">
-              The box does not have every chip in that stack. Hand over the shorter list. The rebuy still adds {formatMoney(amount)}.
-            </p>
-          ) : null}
-          {plan.lines.map((h) => (
-            <div className="handoff" key={h.chip.id}>
-              <span>
-                {h.chip.name} · {formatMoney(h.chip.valueCents)}
-              </span>
-              <b>
-                ×{h.give}
-                {h.give < h.want ? ` of ${h.want}` : ""}
-              </b>
-            </div>
-          ))}
+      {player && (
+        <Sheet title={`Rebuy · ${player.name}`} className="handoff-sheet" onClose={() => setPending(null)}>
+          <div className="sheet-scroll">
+            <HandoffEditor
+              handoff={handoff}
+              amountLabel="Rebuy amount"
+              caption={`Hand ${player.name} these chips. They keep their current stack.`}
+            />
+          </div>
           <div className="sheet-actions">
             <button
               type="button"
               className="btn"
-              disabled={plan.impossible || amount <= 0}
+              data-testid="add-rebuy"
+              disabled={handoff.status.tone !== "ok"}
               onClick={() => {
-                const chipsGiven = Object.fromEntries(plan.lines.map((l) => [l.chip.id, l.give]));
-                rebuy(player.id, amount, chipsGiven);
+                rebuy(player.id, handoff.amount, handoff.counts);
                 setPending(null);
               }}
             >
@@ -224,12 +209,19 @@ export function LiveScreen() {
   );
 }
 
-function inLine(player: { id: string; buyIns: number }, buyInCents: number, rebuys: { playerId: string; cents: number }[]): string {
+function inLine(
+  player: { id: string; buyIns: number; stakeCents?: number | null },
+  buyInCents: number,
+  rebuys: { playerId: string; cents: number }[],
+): string {
   const extra = rebuys.filter((r) => r.playerId === player.id);
   const total = playerInCents(player, buyInCents, extra.map((r) => ({ ...r, chips: {} })));
-  const odd = extra.some((r) => r.cents !== buyInCents);
+  const base = player.stakeCents != null ? player.stakeCents : player.buyIns * buyInCents;
+  const odd = extra.some((r) => r.cents !== buyInCents) || (player.stakeCents != null && player.stakeCents !== buyInCents);
   const stacks = player.buyIns + extra.filter((r) => r.cents === buyInCents).length;
   if (!odd) return `In ${formatMoney(total)} · ${stacks} buy-in${stacks === 1 ? "" : "s"}`;
   const rebuySum = extra.reduce((s, r) => s + r.cents, 0);
-  return `In ${formatMoney(total)} · buy-in ${formatMoney(player.buyIns * buyInCents)} · rebuy ${formatMoney(rebuySum)}`;
+  const parts = [`In ${formatMoney(total)}`, `buy-in ${formatMoney(base)}`];
+  if (rebuySum > 0) parts.push(`rebuy ${formatMoney(rebuySum)}`);
+  return parts.join(" · ");
 }
