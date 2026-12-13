@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultChipSet, valueCents } from "./chips";
-import { buildStack, maxPerPlayer, parseStackCount, stackValue, type StackChip } from "./stacks";
+import { buildStack, maxPerPlayer, parseStackCount, stackMoneyStatus, stackValue, type StackChip } from "./stacks";
 
 function homeChips(opts?: { pink?: boolean; unit?: "cents" | "dollars" }): StackChip[] {
   const set = defaultChipSet();
@@ -132,6 +132,12 @@ describe("starting stacks", () => {
     if (!plan.ok) return;
     expect(plan.counts.white).toBe(5);
     expect(stackValue(plan.counts, chips)).toBe(500);
+  });
+
+  it("names a short, over, or matching stack", () => {
+    expect(stackMoneyStatus(800, 1000)).toEqual({ tone: "short", label: "$2.00 short" });
+    expect(stackMoneyStatus(1150, 1000)).toEqual({ tone: "over", label: "$1.50 over" });
+    expect(stackMoneyStatus(1000, 1000)).toEqual({ tone: "ok", label: "Matches buy-in ✓" });
   });
 
   it("is independent of input order", () => {

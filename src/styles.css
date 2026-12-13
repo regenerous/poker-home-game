@@ -415,9 +415,82 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .banner.good { background: rgba(63, 216, 139, 0.12); border: 1px solid rgba(63, 216, 139, 0.3); }
 .banner.warn { background: rgba(245, 184, 61, 0.12); border: 1px solid rgba(245, 184, 61, 0.38); color: #ffe3a8; }
 
-.stack-card {
-  padding: 12px 12px 10px;
+.stack-pin {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 72px;
+  max-height: 80px;
+  padding: 8px 12px;
+  margin: 0 -16px;
+  background: #173028;
+  border-bottom: 1px solid var(--line);
+  box-sizing: border-box;
+}
+.stack-pin.is-stuck::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: calc(8px + env(safe-area-inset-top, 0px));
+  background: #173028;
+}
+.stack-pin.is-stuck {
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+.stack-pin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.stack-pin .stack-amt { font-size: 22px; line-height: 26px; letter-spacing: -0.6px; }
+.stack-status {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.stack-status.short { color: #ffe3a8; background: rgba(245, 184, 61, 0.18); }
+.stack-status.over { color: #ffd0cc; background: rgba(255, 98, 89, 0.2); }
+.stack-status.ok { color: #b6f5d4; background: rgba(63, 216, 139, 0.18); }
+.stack-dots {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-height: 18px;
+}
+.stack-dots::-webkit-scrollbar { display: none; }
+.stack-dot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stack-dot i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: block;
+}
+.stack-chart-card {
+  padding: 4px 12px 10px;
+  margin: 0 -16px 10px;
   background: radial-gradient(120% 120% at 50% 0%, #1f4a37 0%, #16211c 70%);
+  border-bottom: 1px solid var(--line);
 }
 .stack-head { text-align: center; margin-bottom: 4px; }
 .stack-amt { font-size: 28px; font-weight: 800; letter-spacing: -0.8px; line-height: 32px; }

@@ -116,6 +116,14 @@ export function stackValue(counts: Record<string, number>, chips: StackChip[]): 
   return chips.reduce((s, c) => s + (counts[c.id] ?? 0) * c.valueCents, 0);
 }
 
+export function stackMoneyStatus(totalCents: number, buyInCents: number): { tone: "short" | "over" | "ok"; label: string } {
+  const gap = totalCents - buyInCents;
+  if (gap === 0) return { tone: "ok", label: "Matches buy-in ✓" };
+  const money = formatMoney(Math.abs(gap));
+  if (gap < 0) return { tone: "short", label: `${money} short` };
+  return { tone: "over", label: `${money} over` };
+}
+
 export function chipsShort(counts: Record<string, number>, chips: StackChip[], players: number): StackChip[] {
   return chips.filter((c) => (counts[c.id] ?? 0) * players > c.owned);
 }

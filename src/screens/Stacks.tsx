@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { valueCents } from "../lib/chips";
 import { formatMoney } from "../lib/money";
-import { buildStack, chipsShort, maxPerPlayer, parseStackCount, stackValue, type StackChip } from "../lib/stacks";
+import { buildStack, chipsShort, maxPerPlayer, parseStackCount, stackMoneyStatus, stackValue, type StackChip } from "../lib/stacks";
 import { activeSet, goToStep, resetStack, setBuyIn, setStackCount, startGame, syncStack, tweakStack, updateChip, useApp } from "../store";
 import { Check, ChipFace, Disc, Nav, PlainInput, StepButton, Stepper } from "../ui";
 
@@ -37,6 +37,18 @@ export function StacksScreen() {
       : ` · ${excluded.join(" and ")} ${excluded.length === 1 ? "stays" : "stay"} in the box`;
   const reserveNote = plan.ok && plan.reservePerPlayer === 0 ? " · no rebuy reserve" : "";
   const custom = plan.ok && shown.some((c) => (counts[c.id] ?? 0) !== (plan.counts[c.id] ?? 0));
+  const money = stackMoneyStatus(total, app.game.buyInCents);
+  const pinRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+
+  useEffect(() => {
+    const scroller = pinRef.current?.closest(".scroll");
+    if (!scroller) return;
+    const onScroll = () => setStuck(scroller.scrollTop > 8);
+    onScroll();
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [plan.ok]);
 
   return (
     <>
@@ -71,16 +83,27 @@ export function StacksScreen() {
         </>
       ) : (
         <>
-          <div className="card stack-card">
-            <div className="stack-head">
-              <div className={exact ? "money stack-amt" : "money stack-amt"} style={exact ? undefined : { color: "var(--amber)" }}>
+          <div className={`stack-pin${stuck ? " is-stuck" : ""}`} ref={pinRef} data-testid="stack-pin">
+            <div className="stack-pin-row">
+              <div className="money stack-amt" data-testid="stack-total">
                 {formatMoney(total)} <span>per player</span>
               </div>
-              <div className="t2" style={{ fontSize: 12.5 }}>
-                {total === app.game.buyInCents
-                  ? `${chipCount} chips · small chips first${stay}${reserveNote}`
-                  : `${formatMoney(Math.abs(app.game.buyInCents - total))} ${total < app.game.buyInCents ? "short" : "over"} of ${formatMoney(app.game.buyInCents)} · small chips first`}
+              <div className={`stack-status ${money.tone}`} data-testid="stack-status">
+                {money.label}
               </div>
+            </div>
+            <div className="stack-dots" data-testid="stack-dots">
+              {shown.map((c) => (
+                <span className="stack-dot" key={c.id}>
+                  <i style={{ background: c.rim, boxShadow: `inset 0 0 0 2px ${c.stripe}` }} />
+                  ×{counts[c.id] ?? 0}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="stack-chart-card">
+            <div className="t2 stack-head" style={{ fontSize: 12.5 }}>
+              {chipCount} chips · small chips first{stay}{reserveNote}
             </div>
             <div className="stack-chart" data-testid="stack-chart">
               {shown.map((c) => {
@@ -105,23 +128,22 @@ export function StacksScreen() {
             </div>
           </div>
 
-          {exact ? (
+          {short.length > 0 ? (
+            <div className="banner warn">
+              <div className="warn-dot">!</div>
+              <div>Not enough {short.map((c) => c.name).join(", ")} for {players} players</div>
+            </div>
+          ) : players < 2 ? (
+            <div className="banner warn">
+              <div className="warn-dot">!</div>
+              <div>Add at least 2 players</div>
+            </div>
+          ) : exact ? (
             <div className="banner good">
               <Check />
               <div>Enough chips for all {players} players</div>
             </div>
-          ) : (
-            <div className="banner warn">
-              <div className="warn-dot">!</div>
-              <div>
-                {short.length
-                  ? `Not enough ${short.map((c) => c.name).join(", ")} for ${players} players`
-                  : players < 2
-                    ? "Add at least 2 players"
-                    : `Stack is ${formatMoney(Math.abs(app.game.buyInCents - total))} ${total < app.game.buyInCents ? "short of" : "over"} the buy-in`}
-              </div>
-            </div>
-          )}
+          ) : null}
 
           {custom && (
             <div style={{ textAlign: "center" }}>
@@ -220,7 +242,11 @@ function CountField({
       enterKeyHint="done"
       autoFocus
       value={draft}
-      onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ""))}
+      onChange={(e) => {
+        const next = e.target.value.replace(/[^\d]/g, "");
+        setDraft(next);
+        if (/^\d+$/.test(next)) onCommit(parseStackCount(next, count, cap));
+      }}
       onBlur={() => {
         onCommit(parseStackCount(draft, count, cap));
         setEditing(false);
