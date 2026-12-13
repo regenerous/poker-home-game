@@ -1,0 +1,89 @@
+import type { Chip, ChipSet, Unit } from "./lib/chips";
+
+export type { Chip, ChipSet, Unit };
+
+export type Tab = "game" | "chips" | "standings";
+export type Step = "setup" | "stacks" | "live" | "count" | "settle";
+
+export type RosterPlayer = {
+  id: string;
+  name: string;
+  color: string;
+  paidCash: boolean;
+};
+
+export type GamePlayer = {
+  id: string;
+  name: string;
+  color: string;
+  paidCash: boolean;
+  /** How many buy-ins this player has taken. 0 until the game starts, then at least 1. */
+  buyIns: number;
+  countMode: "chips" | "total";
+  chipCounts: Record<string, number>;
+  totalCents: number;
+  confirmed: boolean;
+};
+
+export type SnapChip = {
+  id: string;
+  name: string;
+  label: number;
+  rim: string;
+  stripe: string;
+  ink: string;
+  valueCents: number;
+  owned: number;
+  included: boolean;
+};
+
+export type Game = {
+  id: string;
+  step: Step;
+  buyInCents: number;
+  sbCents: number;
+  bbCents: number;
+  players: GamePlayer[];
+  /** Per-player starting stack. Null until the stacks step computes one. */
+  stack: Record<string, number> | null;
+  /** Fingerprint of the inputs that produced `stack`. Manual edits keep the key. */
+  stackKey: string | null;
+  /** Frozen when the game starts so later chip-set edits don't rewrite the night. */
+  chips: SnapChip[] | null;
+  /** Player ids, most recent rebuy last. */
+  rebuys: string[];
+  /** Payment id → marked paid while settling. */
+  paid: Record<string, boolean>;
+  countingId: string | null;
+};
+
+export type SavedGame = {
+  id: string;
+  savedAt: string;
+  buyInCents: number;
+  sbCents: number;
+  bbCents: number;
+  players: {
+    id: string;
+    name: string;
+    color: string;
+    paidCash: boolean;
+    buyInCents: number;
+    finalCents: number;
+  }[];
+};
+
+export type Settings = {
+  hostName: string;
+  apiKey: string;
+};
+
+export type DB = {
+  version: 1;
+  settings: Settings;
+  roster: RosterPlayer[];
+  sets: ChipSet[];
+  activeSetId: string;
+  game: Game;
+  history: SavedGame[];
+};

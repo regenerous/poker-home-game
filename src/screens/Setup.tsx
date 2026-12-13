@@ -1,0 +1,155 @@
+import { useRef, useState } from "react";
+import { addPlayer, cancelSetup, dealChips, isHost, removePlayer, renamePlayer, setBlind, setBuyIn, togglePaid, useApp } from "../store";
+import { Avatar, MoneyField, Nav, StepButton, Stepper, Toggle } from "../ui";
+
+export function SetupScreen() {
+  const app = useApp();
+  const { game } = app;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const seated = new Set(game.players.map((p) => p.name.toLowerCase()));
+  const regulars = app.roster.filter((r) => !seated.has(r.name.toLowerCase()));
+
+  return (
+    <>
+      <Nav
+        title="New Game"
+        right={
+          <button type="button" className="navbtn" onClick={() => cancelSetup()}>
+            Cancel
+          </button>
+        }
+      />
+      <Stepper step={1} />
+      <div className="sec" style={{ marginTop: 2 }}>
+        Game
+      </div>
+      <div className="card">
+        <div className="row">
+          <div className="grow t1">Buy-in</div>
+          <MoneyField className="buy-field" cents={game.buyInCents} onChange={setBuyIn} label="Buy-in" min={100} max={200000} />
+          <StepButton sign="−" label="Lower buy-in" onClick={() => setBuyIn(game.buyInCents - 500)} />
+          <StepButton sign="+" label="Raise buy-in" onClick={() => setBuyIn(game.buyInCents + 500)} />
+        </div>
+        <div className="row">
+          <div className="grow t1">Blinds</div>
+          <div className="money" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <MoneyField className="blind-field" cents={game.sbCents} onChange={(c) => setBlind("sb", c)} label="Small blind" max={100000} />
+            <span style={{ color: "var(--sub)", fontSize: 20 }}>/</span>
+            <MoneyField className="blind-field" cents={game.bbCents} onChange={(c) => setBlind("bb", c)} label="Big blind" max={100000} />
+          </div>
+        </div>
+      </div>
+
+      <div className="sec">
+        <span>Players ({game.players.length})</span>
+        <b>Paid cash?</b>
+      </div>
+      <div className="card">
+        {game.players.map((p) => (
+          <SwipeRow key={p.id} onDelete={() => removePlayer(p.id)}>
+            <div className="row" style={{ minHeight: 58 }}>
+              <Avatar name={p.name} color={p.color} />
+              <div className="grow">
+                {editing === p.id ? (
+                  <input
+                    className="name-field"
+                    aria-label={`Rename ${p.name}`}
+                    defaultValue={p.name}
+                    autoFocus
+                    onBlur={(e) => {
+                      renamePlayer(p.id, e.target.value);
+                      setEditing(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                    }}
+                  />
+                ) : (
+                  <button type="button" className="t1" onClick={() => setEditing(p.id)} style={{ textAlign: "left" }}>
+                    {p.name}
+                    {isHost(p.name, app.settings) && <span className="pill host">HOST</span>}
+                  </button>
+                )}
+                <div className="t2">{p.paidCash ? "Handed cash for chips" : "No cash — settle at the end"}</div>
+              </div>
+              <Toggle on={p.paidCash} label={`Paid cash, ${p.name}`} onChange={() => togglePaid(p.id)} />
+            </div>
+          </SwipeRow>
+        ))}
+        <form
+          className="row"
+          style={{ minHeight: 56 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            addPlayer(draft);
+            setDraft("");
+            inputRef.current?.blur();
+          }}
+        >
+          <div className="plus-dashed" aria-hidden>
+            +
+          </div>
+          <input
+            ref={inputRef}
+            className="add-field"
+            placeholder="Add player name"
+            aria-label="Add player name"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            enterKeyHint="done"
+          />
+          <button type="submit" className="add-label">
+            Add
+          </button>
+        </form>
+      </div>
+
+      {regulars.length > 0 && (
+        <>
+          <div className="sec">Regulars</div>
+          <div className="regulars">
+            {regulars.map((r) => (
+              <button key={r.id} type="button" onClick={() => addPlayer(r.name)}>
+                + {r.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="dock">
+        <button type="button" className="btn" data-testid="deal" disabled={game.players.length < 2} onClick={() => dealChips()}>
+          Next: Deal Chips
+        </button>
+        {game.players.length < 2 && <div className="sumline">Add at least one more player.</div>}
+      </div>
+    </>
+  );
+}
+
+function SwipeRow({ children, onDelete }: { children: React.ReactNode; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const start = useRef(0);
+  return (
+    <div className={open ? "swipe open" : "swipe"}>
+      <button type="button" className="swipe-del" onClick={onDelete}>
+        Remove
+      </button>
+      <div
+        className="swipe-face"
+        onPointerDown={(e) => {
+          start.current = e.clientX;
+        }}
+        onPointerUp={(e) => {
+          const dx = e.clientX - start.current;
+          if (dx < -56) setOpen(true);
+          else if (dx > 24) setOpen(false);
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}

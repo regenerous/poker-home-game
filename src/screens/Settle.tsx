@@ -1,0 +1,190 @@
+import { countedCents, potCents, seatsFromGame } from "../lib/game";
+import { formatMoney, formatSigned } from "../lib/money";
+import { bankPayments, settle, settlementSummary, tablePayments, type Payment } from "../lib/settle";
+import { goToStep, saveGame, showFlash, togglePaidPayment, useApp } from "../store";
+import { Avatar, Check, Nav, Stepper } from "../ui";
+
+export function SettleScreen() {
+  const app = useApp();
+  const { game } = app;
+  const chips = game.chips ?? [];
+  const seats = seatsFromGame(game, chips);
+  const result = settle(seats);
+  const pot = potCents(game);
+  const counted = countedCents(game, chips);
+  const balanced = counted === pot;
+  const table = tablePayments(result);
+  const bank = bankPayments(result);
+  const cashIn = result.collectedCents + result.receivedCents;
+  const cashOut = result.paidOutCents;
+
+  async function share() {
+    const text = settlementSummary({
+      buyInCents: game.buyInCents,
+      sbCents: game.sbCents,
+      bbCents: game.bbCents,
+      when: "Tonight",
+      settlement: result,
+    });
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Home Game", text });
+        return;
+      }
+    } catch (err) {
+      if ((err as Error).name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      showFlash("Summary copied");
+    } catch {
+      showFlash("Couldn't share the summary");
+    }
+  }
+
+  return (
+    <>
+      <Nav
+        title="Settle Up"
+        right={
+          <button type="button" className="navbtn" onClick={() => void share()}>
+            Share
+          </button>
+        }
+      />
+      <Stepper step={5} onBack={(n) => n === 4 && goToStep("count")} />
+
+      {balanced ? (
+        <div className="banner good">
+          <Check />
+          <div>Balanced · all {formatMoney(pot)} of chips counted</div>
+        </div>
+      ) : (
+        <div className="banner warn">
+          <div className="warn-dot">!</div>
+          <div>
+            Count is {formatMoney(Math.abs(pot - counted))} {counted < pot ? "short" : "over"}. Go back and fix it before saving.
+          </div>
+        </div>
+      )}
+
+      {table.length > 0 && (
+        <>
+          <div className="sec">
+            <span>Players pay each other</span>
+            <b className="quiet">no cash</b>
+          </div>
+          <div className="card">
+            {table.map((p) => (
+              <PayRow key={p.id} payment={p} color={colorFor(p, game.players)} paid={!!game.paid[p.id]} subtitle="Fewest payments" onToggle={() => togglePaidPayment(p.id)} />
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="sec">
+        <span>Cash from the bank (you)</span>
+        <b className="quiet">{seats.some((s) => s.paidCash) ? "paid cash" : "the drawer"}</b>
+      </div>
+      <div className="card">
+        {bank.map((p) => (
+          <PayRow
+            key={p.id}
+            payment={p}
+            color={colorFor(p, game.players)}
+            paid={!!game.paid[p.id]}
+            accent={p.kind === "cash-out"}
+            subtitle={subtitleFor(p, seats)}
+            onToggle={() => togglePaidPayment(p.id)}
+          />
+        ))}
+        {result.bustedCash.map((b) => (
+          <div className="row" key={b.id} style={{ minHeight: 48 }}>
+            <div className="grow t2" style={{ margin: 0 }}>
+              {b.name} cashed out $0.00 — the bank keeps the {formatMoney(b.buyInCents)} buy-in.
+            </div>
+          </div>
+        ))}
+        <div className="row bankline">
+          <div className="grow t2" style={{ margin: 0, fontSize: 13 }}>
+            Bank: cash in {formatMoney(cashIn)} {"\u2212"} cash out {formatMoney(cashOut)}
+          </div>
+          <div style={{ color: result.bankDeltaCents === 0 ? "var(--acc)" : "var(--amber)", fontWeight: 800, fontSize: 14 }}>
+            {result.bankDeltaCents === 0 ? "Even ✓" : formatSigned(result.bankDeltaCents)}
+          </div>
+        </div>
+      </div>
+
+      <div className="sec">Tonight&apos;s results</div>
+      <div className="card results">
+        {result.nets.map((n) => {
+          const seat = game.players.find((p) => p.id === n.id);
+          return (
+            <div className="result" key={n.id}>
+              <Avatar name={n.name} color={seat?.color ?? "#3b82f6"} size={34} />
+              <div className={n.netCents >= 0 ? "money pos" : "money neg"}>{formatSigned(n.netCents)}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="dock">
+        <button type="button" className="btn" data-testid="save" disabled={!balanced || result.bankDeltaCents !== 0} onClick={() => saveGame()}>
+          Save Game to Standings
+        </button>
+      </div>
+    </>
+  );
+}
+
+function subtitleFor(p: Payment, seats: { id: string; buyInCents: number; finalCents: number }[]): string {
+  if (p.kind === "cash-out") {
+    const seat = seats.find((s) => s.id === p.toId);
+    return `Chips ${formatMoney(p.amountCents)} · paid in ${formatMoney(seat?.buyInCents ?? 0)}`;
+  }
+  if (p.fromId === "bank") return "From the cash side";
+  return "Owes the bank";
+}
+
+function colorFor(payment: Payment, players: { id: string; color: string }[]): string {
+  const id = payment.fromId === "bank" ? payment.toId : payment.fromId;
+  return players.find((p) => p.id === id)?.color ?? "#8ea59b";
+}
+
+function PayRow({
+  payment,
+  color,
+  paid,
+  subtitle,
+  accent,
+  onToggle,
+}: {
+  payment: Payment;
+  color: string;
+  paid: boolean;
+  subtitle: string;
+  accent?: boolean;
+  onToggle: () => void;
+}) {
+  const who = payment.fromId === "bank" ? payment.toName : payment.fromName;
+  return (
+    <div className="row" style={{ minHeight: 64 }}>
+      <Avatar name={who} color={color} />
+      <div className="grow">
+        <div className="t1" style={{ fontSize: 16.5 }}>
+          <b>{payment.fromName}</b> pays <b>{payment.toName}</b>
+        </div>
+        <div className="t2 money">{subtitle}</div>
+      </div>
+      <div>
+        <div className="money pay-amt" style={{ color: accent ? "var(--acc)" : undefined }}>
+          {formatMoney(payment.amountCents)}
+        </div>
+        {payment.kind === "cash-out" && <div className="cashword">cash</div>}
+      </div>
+      <button type="button" className="circle" aria-label={paid ? "Mark unpaid" : "Mark paid"} onClick={onToggle} style={paid ? { borderColor: "transparent" } : undefined}>
+        {paid && <Check size={28} />}
+      </button>
+    </div>
+  );
+}

@@ -1,0 +1,701 @@
+import { useSyncExternalStore } from "react";
+import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
+import { activeChips, stackInputKey } from "./lib/game";
+import { buildStack } from "./lib/stacks";
+import { valueCents } from "./lib/chips";
+import type { DB, Game, GamePlayer, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
+
+const KEY = "homegame.v1";
+
+export type StandingsTab = "tonight" | "all";
+
+type Extra = {
+  flash: string | null;
+  settingsOpen: boolean;
+  tab: Tab;
+  standingsTab: StandingsTab;
+  /** History game open as a full-screen detail. */
+  historyId: string | null;
+};
+
+export type Snapshot = DB & Extra;
+
+let state: DB = load();
+let extra: Extra = { flash: null, settingsOpen: false, tab: "game", standingsTab: "tonight", historyId: null };
+let snapshot: Snapshot = compose();
+const listeners = new Set<() => void>();
+let flashTimer = 0;
+
+function compose(): Snapshot {
+  return { ...state, ...extra };
+}
+
+function publish(persist: boolean) {
+  snapshot = compose();
+  if (persist) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+    } catch {
+      /* private mode or a full disk — the night still runs in memory */
+    }
+  }
+  for (const listener of listeners) listener();
+}
+
+function patch(next: DB) {
+  state = next;
+  publish(true);
+}
+
+function patchGame(game: Game) {
+  patch({ ...state, game });
+}
+
+export function useApp(): Snapshot {
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function getSnapshot() {
+  return snapshot;
+}
+
+export function uid(): string {
+  return crypto.randomUUID();
+}
+
+export function activeSet(db: Pick<DB, "sets" | "activeSetId">): ChipSet {
+  return db.sets.find((s) => s.id === db.activeSetId) ?? db.sets[0];
+}
+
+export function showFlash(message: string) {
+  window.clearTimeout(flashTimer);
+  extra = { ...extra, flash: message };
+  publish(false);
+  flashTimer = window.setTimeout(() => {
+    extra = { ...extra, flash: null };
+    publish(false);
+  }, 3400);
+}
+
+export function setTab(tab: Tab) {
+  extra = { ...extra, tab, historyId: tab === "standings" ? extra.historyId : null };
+  publish(false);
+}
+
+export function setStandingsTab(standingsTab: StandingsTab) {
+  extra = { ...extra, standingsTab };
+  publish(false);
+}
+
+export function openSettings() {
+  extra = { ...extra, settingsOpen: true };
+  publish(false);
+}
+
+export function closeSettings() {
+  extra = { ...extra, settingsOpen: false };
+  publish(false);
+}
+
+export function openHistory(id: string) {
+  extra = { ...extra, historyId: id, tab: "standings" };
+  publish(false);
+}
+
+export function closeHistory() {
+  extra = { ...extra, historyId: null };
+  publish(false);
+}
+
+export function setHostName(hostName: string) {
+  patch({ ...state, settings: { ...state.settings, hostName: hostName.slice(0, 24) } });
+}
+
+export function setApiKey(apiKey: string) {
+  patch({ ...state, settings: { ...state.settings, apiKey } });
+}
+
+export function setBuyIn(cents: number) {
+  patchGame({ ...state.game, buyInCents: clamp(cents, 100, 200_000) });
+}
+
+export function setBlind(which: "sb" | "bb", cents: number) {
+  const value = clamp(cents, 0, 100_000);
+  patchGame({
+    ...state.game,
+    sbCents: which === "sb" ? value : state.game.sbCents,
+    bbCents: which === "bb" ? value : state.game.bbCents,
+  });
+}
+
+export function addPlayer(name: string) {
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (!trimmed) return;
+  if (trimmed.length > 24) {
+    showFlash("Keep names to 24 characters");
+    return;
+  }
+  if (state.game.players.some((p) => p.name.toLowerCase() === trimmed.toLowerCase())) {
+    showFlash(`${trimmed} is already at the table`);
+    return;
+  }
+  if (state.game.players.length >= 12) {
+    showFlash("12 players is the table limit");
+    return;
+  }
+  const known = state.roster.find((r) => r.name.toLowerCase() === trimmed.toLowerCase());
+  const player = blankPlayer(known?.name ?? trimmed, known?.color ?? nextColor(state.game.players.map((p) => p.color)), known?.paidCash ?? false);
+  patch({
+    ...state,
+    roster: upsertRoster(state.roster, player),
+    game: { ...state.game, players: [...state.game.players, player] },
+  });
+}
+
+export function removePlayer(id: string) {
+  patchGame({ ...state.game, players: state.game.players.filter((p) => p.id !== id) });
+}
+
+export function renamePlayer(id: string, name: string) {
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (!trimmed || trimmed.length > 24) return;
+  const clash = state.game.players.some((p) => p.id !== id && p.name.toLowerCase() === trimmed.toLowerCase());
+  if (clash) {
+    showFlash(`${trimmed} is already at the table`);
+    return;
+  }
+  const players = state.game.players.map((p) => (p.id === id ? { ...p, name: trimmed } : p));
+  const player = players.find((p) => p.id === id);
+  patch({
+    ...state,
+    roster: player ? upsertRoster(state.roster, player) : state.roster,
+    game: { ...state.game, players },
+  });
+}
+
+export function togglePaid(id: string) {
+  const players = state.game.players.map((p) => (p.id === id ? { ...p, paidCash: !p.paidCash } : p));
+  const player = players.find((p) => p.id === id);
+  patch({
+    ...state,
+    roster: player ? upsertRoster(state.roster, player) : state.roster,
+    game: { ...state.game, players },
+  });
+}
+
+export function cancelSetup() {
+  patch({ ...state, game: newGame(state.settings.hostName) });
+}
+
+export function syncStack() {
+  if (state.game.step !== "stacks" && state.game.step !== "setup") return;
+  const set = activeSet(state);
+  const key = stackInputKey(state.game, set);
+  if (state.game.stack && state.game.stackKey === key) return;
+  const plan = buildStack(state.game.buyInCents, state.game.players.length, stackChips(set));
+  patchGame({
+    ...state.game,
+    stackKey: key,
+    stack: plan.ok ? plan.counts : {},
+  });
+}
+
+export function tweakStack(chipId: string, delta: number) {
+  syncStack();
+  const set = activeSet(state);
+  const chip = set.chips.find((c) => c.id === chipId);
+  const stack = { ...(state.game.stack ?? {}) };
+  const cap = chip?.owned ?? 0;
+  stack[chipId] = clamp((stack[chipId] ?? 0) + delta, 0, cap);
+  patchGame({ ...state.game, stack });
+}
+
+export function resetStack() {
+  patchGame({ ...state.game, stack: null, stackKey: null });
+  syncStack();
+}
+
+export function goToStep(step: Step) {
+  const order: Step[] = ["setup", "stacks", "live", "count", "settle"];
+  const from = order.indexOf(state.game.step);
+  const to = order.indexOf(step);
+  if (to < 0 || to >= from) return;
+  // Chips are already on the table once the game is live.
+  if (from >= 2 && to < 2) return;
+  if (step === "stacks") syncStack();
+  patchGame({ ...state.game, step });
+}
+
+export function dealChips() {
+  if (state.game.players.length < 2) {
+    showFlash("Add at least 2 players");
+    return;
+  }
+  patchGame({ ...state.game, step: "stacks" });
+  syncStack();
+}
+
+export function startGame(): boolean {
+  const set = activeSet(state);
+  const stack = state.game.stack ?? {};
+  const chips = stackChips(set);
+  const total = chips.reduce((s, c) => s + (stack[c.id] ?? 0) * c.valueCents, 0);
+  const players = state.game.players.length;
+  if (players < 2) {
+    showFlash("Add at least 2 players");
+    return false;
+  }
+  if (total !== state.game.buyInCents) {
+    showFlash("The stack has to equal the buy-in");
+    return false;
+  }
+  const short = chips.find((c) => (stack[c.id] ?? 0) * players > c.owned);
+  if (short) {
+    showFlash(`Not enough ${short.name} chips`);
+    return false;
+  }
+  const snap: SnapChip[] = set.chips.map((c) => ({
+    id: c.id,
+    name: c.name,
+    label: c.label,
+    rim: c.rim,
+    stripe: c.stripe,
+    ink: c.ink,
+    valueCents: valueCents(c.label, set.unit),
+    owned: c.owned,
+    included: c.included || (stack[c.id] ?? 0) > 0,
+  }));
+  patchGame({
+    ...state.game,
+    step: "live",
+    stack,
+    chips: snap,
+    rebuys: [],
+    paid: {},
+    countingId: null,
+    players: state.game.players.map((p) => ({
+      ...p,
+      buyIns: 1,
+      countMode: "chips",
+      chipCounts: {},
+      totalCents: 0,
+      confirmed: false,
+    })),
+  });
+  return true;
+}
+
+export function rebuy(playerId: string) {
+  if (state.game.step !== "live" && state.game.step !== "count") return;
+  patchGame({
+    ...state.game,
+    rebuys: [...state.game.rebuys, playerId],
+    players: state.game.players.map((p) => (p.id === playerId ? { ...p, buyIns: p.buyIns + 1 } : p)),
+  });
+}
+
+export function undoRebuy() {
+  const id = state.game.rebuys[state.game.rebuys.length - 1];
+  if (!id) return;
+  patchGame({
+    ...state.game,
+    rebuys: state.game.rebuys.slice(0, -1),
+    players: state.game.players.map((p) => (p.id === id && p.buyIns > 1 ? { ...p, buyIns: p.buyIns - 1 } : p)),
+  });
+  showFlash("Rebuy removed");
+}
+
+export function endGame() {
+  const first = state.game.players[0];
+  patchGame({ ...state.game, step: "count", countingId: first?.id ?? null });
+}
+
+export function setCounting(id: string) {
+  patchGame({
+    ...state.game,
+    countingId: id,
+    players: state.game.players.map((p) => (p.id === id ? { ...p, confirmed: false } : p)),
+  });
+}
+
+export function setCountMode(id: string, mode: GamePlayer["countMode"]) {
+  const chips = state.game.chips ?? [];
+  patchGame({
+    ...state.game,
+    players: state.game.players.map((p) => {
+      if (p.id !== id) return p;
+      if (mode === "total" && p.countMode !== "total") {
+        const sum = chips.reduce((s, c) => s + (p.chipCounts[c.id] ?? 0) * c.valueCents, 0);
+        return { ...p, countMode: mode, totalCents: sum, confirmed: false };
+      }
+      return { ...p, countMode: mode, confirmed: false };
+    }),
+  });
+}
+
+export function bumpChip(playerId: string, chipId: string, delta: number) {
+  patchGame({
+    ...state.game,
+    players: state.game.players.map((p) => {
+      if (p.id !== playerId) return p;
+      const next = Math.max(0, Math.min(500, (p.chipCounts[chipId] ?? 0) + delta));
+      return { ...p, countMode: "chips", confirmed: false, chipCounts: { ...p.chipCounts, [chipId]: next } };
+    }),
+  });
+}
+
+export function setChipCount(playerId: string, chipId: string, count: number) {
+  const next = clamp(count, 0, 500);
+  patchGame({
+    ...state.game,
+    players: state.game.players.map((p) =>
+      p.id === playerId
+        ? { ...p, countMode: "chips", confirmed: false, chipCounts: { ...p.chipCounts, [chipId]: next } }
+        : p,
+    ),
+  });
+}
+
+export function setPlayerTotal(playerId: string, cents: number) {
+  patchGame({
+    ...state.game,
+    players: state.game.players.map((p) =>
+      p.id === playerId ? { ...p, countMode: "total", confirmed: false, totalCents: clamp(cents, 0, 5_000_000) } : p,
+    ),
+  });
+}
+
+export function confirmPlayer(id: string) {
+  const players = state.game.players.map((p) => (p.id === id ? { ...p, confirmed: true } : p));
+  const next = players.find((p) => !p.confirmed);
+  patchGame({ ...state.game, players, countingId: next?.id ?? null });
+}
+
+export function applyPhotoCounts(playerId: string, counts: Record<string, number>) {
+  patchGame({
+    ...state.game,
+    countingId: playerId,
+    players: state.game.players.map((p) =>
+      p.id === playerId ? { ...p, countMode: "chips", confirmed: false, chipCounts: { ...counts } } : p,
+    ),
+  });
+}
+
+export function openSettle() {
+  patchGame({ ...state.game, step: "settle" });
+}
+
+export function togglePaidPayment(id: string) {
+  patchGame({ ...state.game, paid: { ...state.game.paid, [id]: !state.game.paid[id] } });
+}
+
+export function saveGame() {
+  const chips = state.game.chips ?? [];
+  const players = state.game.players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    color: p.color,
+    paidCash: p.paidCash,
+    buyInCents: p.buyIns * state.game.buyInCents,
+    finalCents: finalOf(p, chips),
+  }));
+  const saved: SavedGame = {
+    id: uid(),
+    savedAt: new Date().toISOString(),
+    buyInCents: state.game.buyInCents,
+    sbCents: state.game.sbCents,
+    bbCents: state.game.bbCents,
+    players,
+  };
+  let roster = state.roster;
+  for (const p of state.game.players) roster = upsertRoster(roster, p);
+  state = { ...state, roster, history: [saved, ...state.history], game: newGame(state.settings.hostName) };
+  extra = { ...extra, tab: "standings", standingsTab: "tonight", historyId: null };
+  publish(true);
+  showFlash("Saved to standings");
+}
+
+export function deleteHistory(id: string) {
+  patch({ ...state, history: state.history.filter((g) => g.id !== id) });
+  if (extra.historyId === id) closeHistory();
+}
+
+export function cancelGame() {
+  patch({ ...state, game: newGame(state.settings.hostName) });
+  showFlash("Game thrown away");
+}
+
+export function setUnit(unit: ChipSet["unit"]) {
+  updateSet({ ...activeSet(state), unit });
+}
+
+export function updateChip(id: string, partial: Partial<Chip>) {
+  const set = activeSet(state);
+  updateSet({
+    ...set,
+    chips: set.chips.map((c) => (c.id === id ? { ...c, ...partial } : c)),
+  });
+}
+
+export function addChip(): string {
+  const set = activeSet(state);
+  const id = uid();
+  const chip: Chip = {
+    id,
+    name: "New",
+    label: 1,
+    rim: "#8b5cf6",
+    stripe: "#ffffff",
+    ink: "#4c1d95",
+    owned: 25,
+    included: true,
+  };
+  updateSet({ ...set, chips: [...set.chips, chip] });
+  return id;
+}
+
+export function deleteChip(id: string) {
+  const set = activeSet(state);
+  if (set.chips.length <= 1) {
+    showFlash("Keep at least one chip");
+    return;
+  }
+  updateSet({ ...set, chips: set.chips.filter((c) => c.id !== id) });
+}
+
+export function selectSet(id: string) {
+  if (!state.sets.some((s) => s.id === id)) return;
+  patch({ ...state, activeSetId: id });
+}
+
+export function renameSet(name: string) {
+  const trimmed = name.trim().slice(0, 24);
+  if (!trimmed) return;
+  updateSet({ ...activeSet(state), name: trimmed });
+}
+
+export function duplicateSet() {
+  const cur = activeSet(state);
+  const copy: ChipSet = {
+    id: uid(),
+    name: uniqueSetName(`${cur.name} copy`),
+    unit: cur.unit,
+    chips: cur.chips.map((c) => ({ ...c })),
+  };
+  patch({ ...state, sets: [...state.sets, copy], activeSetId: copy.id });
+}
+
+export function deleteSet(id: string) {
+  if (state.sets.length <= 1) {
+    showFlash("Keep at least one chip set");
+    return;
+  }
+  const sets = state.sets.filter((s) => s.id !== id);
+  patch({ ...state, sets, activeSetId: state.activeSetId === id ? sets[0].id : state.activeSetId });
+}
+
+export function exportBackup(): string {
+  const payload = {
+    version: 1 as const,
+    exportedAt: new Date().toISOString(),
+    hostName: state.settings.hostName,
+    roster: state.roster,
+    sets: state.sets,
+    activeSetId: state.activeSetId,
+    history: state.history,
+    game: state.game,
+  };
+  return JSON.stringify(payload, null, 2);
+}
+
+export function importBackup(raw: string): boolean {
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    showFlash("That file isn't a Home Game backup");
+    return false;
+  }
+  if (!data || typeof data !== "object") {
+    showFlash("That file isn't a Home Game backup");
+    return false;
+  }
+  const obj = data as Partial<DB> & { hostName?: string };
+  if (obj.version !== 1 || !Array.isArray(obj.sets) || !Array.isArray(obj.history)) {
+    showFlash("That backup is from a different version");
+    return false;
+  }
+  const sets = obj.sets.filter(isChipSet);
+  if (!sets.length) {
+    showFlash("The backup has no chip set");
+    return false;
+  }
+  const history = obj.history.filter(isSavedGame);
+  const roster = Array.isArray(obj.roster) ? obj.roster.filter(isRoster) : [];
+  const hostName = typeof obj.hostName === "string" && obj.hostName.trim() ? obj.hostName.trim().slice(0, 24) : state.settings.hostName;
+  const activeSetId = sets.some((s) => s.id === obj.activeSetId) ? (obj.activeSetId as string) : sets[0].id;
+  const game = isGame(obj.game) ? obj.game : newGame(hostName);
+  patch({
+    version: 1,
+    settings: { hostName, apiKey: state.settings.apiKey },
+    roster,
+    sets,
+    activeSetId,
+    history,
+    game,
+  });
+  showFlash("Backup restored");
+  return true;
+}
+
+export function eraseAll() {
+  state = fresh(state.settings.hostName);
+  state = { ...state, settings: { hostName: state.settings.hostName, apiKey: "" } };
+  extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", historyId: null };
+  publish(true);
+  showFlash("Everything on this phone was erased");
+}
+
+export function chipsFor(db: Snapshot): SnapChip[] {
+  return activeChips(db.game, activeSet(db));
+}
+
+function updateSet(set: ChipSet) {
+  patch({ ...state, sets: state.sets.map((s) => (s.id === set.id ? set : s)) });
+}
+
+function stackChips(set: ChipSet) {
+  return set.chips.map((c) => ({
+    id: c.id,
+    name: c.name,
+    label: c.label,
+    valueCents: valueCents(c.label, set.unit),
+    owned: c.owned,
+    included: c.included,
+  }));
+}
+
+function finalOf(player: GamePlayer, chips: SnapChip[]): number {
+  if (player.countMode === "total") return Math.max(0, Math.trunc(player.totalCents));
+  return chips.reduce((s, c) => s + (player.chipCounts[c.id] ?? 0) * c.valueCents, 0);
+}
+
+function blankPlayer(name: string, color: string, paidCash: boolean): GamePlayer {
+  return {
+    id: uid(),
+    name,
+    color,
+    paidCash,
+    buyIns: 0,
+    countMode: "chips",
+    chipCounts: {},
+    totalCents: 0,
+    confirmed: false,
+  };
+}
+
+function nextColor(used: string[]): string {
+  return PLAYER_COLORS.find((c) => !used.includes(c)) ?? PLAYER_COLORS[used.length % PLAYER_COLORS.length];
+}
+
+function upsertRoster(roster: RosterPlayer[], player: Pick<GamePlayer, "name" | "color" | "paidCash">): RosterPlayer[] {
+  const i = roster.findIndex((r) => r.name.toLowerCase() === player.name.toLowerCase());
+  if (i >= 0) {
+    const next = roster.slice();
+    next[i] = { ...next[i], name: player.name, color: player.color, paidCash: player.paidCash };
+    return next;
+  }
+  return [...roster, { id: uid(), name: player.name, color: player.color, paidCash: player.paidCash }];
+}
+
+function uniqueSetName(base: string): string {
+  const names = new Set(state.sets.map((s) => s.name.toLowerCase()));
+  if (!names.has(base.toLowerCase())) return base;
+  for (let n = 2; n < 50; n++) {
+    const candidate = `${base} ${n}`;
+    if (!names.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${base} ${uid().slice(0, 4)}`;
+}
+
+function clamp(n: number, min: number, max: number): number {
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+function newGame(hostName: string): Game {
+  const name = hostName.trim() || "Hugo";
+  return {
+    id: uid(),
+    step: "setup",
+    buyInCents: 2000,
+    sbCents: 10,
+    bbCents: 25,
+    players: [blankPlayer(name, PLAYER_COLORS[0], false)],
+    stack: null,
+    stackKey: null,
+    chips: null,
+    rebuys: [],
+    paid: {},
+    countingId: null,
+  };
+}
+
+function fresh(hostName = "Hugo"): DB {
+  const set = defaultChipSet();
+  const game = newGame(hostName);
+  return {
+    version: 1,
+    settings: { hostName, apiKey: "" },
+    roster: game.players.map((p) => ({ id: uid(), name: p.name, color: p.color, paidCash: p.paidCash })),
+    sets: [set],
+    activeSetId: set.id,
+    game,
+    history: [],
+  };
+}
+
+function load(): DB {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return fresh();
+    const data = JSON.parse(raw) as Partial<DB>;
+    if (data.version !== 1 || !Array.isArray(data.sets) || !data.game || !data.settings) return fresh();
+    return data as DB;
+  } catch {
+    return fresh();
+  }
+}
+
+function isChipSet(value: unknown): value is ChipSet {
+  if (!value || typeof value !== "object") return false;
+  const set = value as ChipSet;
+  return typeof set.id === "string" && typeof set.name === "string" && (set.unit === "cents" || set.unit === "dollars") && Array.isArray(set.chips);
+}
+
+function isRoster(value: unknown): value is RosterPlayer {
+  if (!value || typeof value !== "object") return false;
+  const p = value as RosterPlayer;
+  return typeof p.id === "string" && typeof p.name === "string" && typeof p.color === "string" && typeof p.paidCash === "boolean";
+}
+
+function isSavedGame(value: unknown): value is SavedGame {
+  if (!value || typeof value !== "object") return false;
+  const g = value as SavedGame;
+  return typeof g.id === "string" && typeof g.savedAt === "string" && Array.isArray(g.players);
+}
+
+function isGame(value: unknown): value is Game {
+  if (!value || typeof value !== "object") return false;
+  const g = value as Game;
+  return typeof g.id === "string" && typeof g.step === "string" && Array.isArray(g.players) && typeof g.buyInCents === "number";
+}
+
+export function isHost(name: string, settings: Settings): boolean {
+  return name.trim().toLowerCase() === settings.hostName.trim().toLowerCase() && name.trim().length > 0;
+}

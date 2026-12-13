@@ -1,0 +1,59 @@
+import type { SavedGame } from "../types";
+
+export type StandingRow = {
+  name: string;
+  color: string;
+  netCents: number;
+  games: number;
+  buyInCents: number;
+  finalCents: number;
+};
+
+export function averageCents(netCents: number, games: number): number {
+  if (games <= 0) return 0;
+  const sign = netCents < 0 ? -1 : 1;
+  return sign * Math.round(Math.abs(netCents) / games);
+}
+
+export function sameLocalDay(iso: string, now: Date): boolean {
+  const d = new Date(iso);
+  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+}
+
+export function standings(games: SavedGame[], mode: "tonight" | "all", now = new Date()): StandingRow[] {
+  const list = mode === "tonight" ? games.filter((g) => sameLocalDay(g.savedAt, now)) : games;
+  const map = new Map<string, StandingRow>();
+  for (const game of list) {
+    for (const p of game.players) {
+      const key = p.name.trim().toLowerCase();
+      const net = p.finalCents - p.buyInCents;
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, {
+          name: p.name.trim(),
+          color: p.color,
+          netCents: net,
+          games: 1,
+          buyInCents: p.buyInCents,
+          finalCents: p.finalCents,
+        });
+      } else {
+        prev.netCents += net;
+        prev.games += 1;
+        prev.buyInCents += p.buyInCents;
+        prev.finalCents += p.finalCents;
+        prev.color = p.color;
+        prev.name = p.name.trim();
+      }
+    }
+  }
+  return [...map.values()].sort((a, b) => b.netCents - a.netCents || a.name.localeCompare(b.name));
+}
+
+export function formatWhen(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  if (sameLocalDay(iso, now)) return `Tonight, ${time}`;
+  const day = d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return `${day}, ${time}`;
+}
