@@ -25,9 +25,29 @@ html, body {
   position: fixed;
   inset: 0;
   width: 100%;
+  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+/* iOS 26 home-screen bug (WebKit 301108): the layout viewport is short by the
+   status-bar inset, and fixed bottom:0 stops there. The viewport grows to the
+   glass only once the document is at least as tall as the screen. A taller
+   fixed shell is clipped, so this rule is on html, and only in the installed
+   app. The min() cap keeps an opaque status bar (top inset 0, 100lvh = screen)
+   from scrolling. Safari tabs stay on 100dvh above. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body, #root {
+    position: static;
+    inset: auto;
+    height: auto;
+  }
+  html {
+    min-height: 100vh;
+    min-height: min(100lvh, calc(100% + max(env(safe-area-inset-top, 0px), var(--ios-gap, 0px))));
+  }
+  body, #root { min-height: 100%; }
+  .app { height: auto; }
 }
 input, textarea {
   user-select: text;
@@ -35,6 +55,7 @@ input, textarea {
   -webkit-touch-callout: default;
 }
 button, input { font: inherit; color: inherit; }
+input, textarea, select { font-size: max(16px, 1em); }
 button { background: none; border: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 input { background: transparent; border: none; border-radius: 0; }
 input:focus { outline: none; }
@@ -709,6 +730,18 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
   font-weight: 600;
   text-align: center;
 }
+.unit-probes {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.unit-probe { display: block; width: 0; }
+.unit-probe[data-unit="vh"] { height: 100vh; }
+.unit-probe[data-unit="lvh"] { height: 100lvh; }
+.unit-probe[data-unit="svh"] { height: 100svh; }
+.unit-probe[data-unit="dvh"] { height: 100dvh; }
 .safe-probe {
   position: fixed;
   left: 0;

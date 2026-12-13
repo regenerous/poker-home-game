@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from "react";
 
-export const APP_VERSION = "1.2.0";
+export const APP_VERSION = "1.2.1";
+
+export function buildHash(): string {
+  const node = document.querySelector("script[src*='assets/index-'], link[href*='assets/index-']");
+  const url = node?.getAttribute("src") ?? node?.getAttribute("href") ?? "";
+  return url.match(/index-([A-Za-z0-9_-]+)/)?.[1] ?? "dev";
+}
 
 let enabled = new URLSearchParams(location.search).get("debug") === "1";
 const listeners = new Set<() => void>();
