@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultChipSet, valueCents } from "./chips";
-import { buildStack, maxPerPlayer, stackValue, type StackChip } from "./stacks";
+import { buildStack, maxPerPlayer, parseStackCount, stackValue, type StackChip } from "./stacks";
 
 function homeChips(opts?: { pink?: boolean; unit?: "cents" | "dollars" }): StackChip[] {
   const set = defaultChipSet();
@@ -30,8 +30,24 @@ describe("per-player quantity", () => {
   it("stops one more chip from taking more than the box holds", () => {
     expect(maxPerPlayer(100, 5)).toBe(20);
     expect(maxPerPlayer(50, 6)).toBe(8);
+    expect(maxPerPlayer(100, 6)).toBe(16);
+    expect(maxPerPlayer(50, 5)).toBe(10);
     expect(maxPerPlayer(50, 0)).toBe(0);
     expect(maxPerPlayer(0, 5)).toBe(0);
+  });
+
+  it("clamps a typed count and keeps the previous value when the text is empty or invalid", () => {
+    expect(parseStackCount("7", 15, 20)).toBe(7);
+    expect(parseStackCount("08", 15, 20)).toBe(8);
+    expect(parseStackCount("0", 15, 20)).toBe(0);
+    expect(parseStackCount("25", 15, 20)).toBe(20);
+    expect(parseStackCount("9999999999999999999", 15, 20)).toBe(15);
+    expect(parseStackCount("", 15, 20)).toBe(15);
+    expect(parseStackCount("  ", 15, 20)).toBe(15);
+    expect(parseStackCount("1.5", 15, 20)).toBe(15);
+    expect(parseStackCount("-3", 4, 20)).toBe(4);
+    expect(parseStackCount("nope", 4, 20)).toBe(4);
+    expect(parseStackCount(String(maxPerPlayer(50, 6)), 1, maxPerPlayer(50, 6))).toBe(8);
   });
 });
 

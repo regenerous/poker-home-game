@@ -66,6 +66,20 @@ export function maxPerPlayer(owned: number, players: number): number {
   return Math.floor(owned / players);
 }
 
+/**
+ * Commit a typed per-player count.
+ * Empty or non-numeric text keeps the previous count. A real number is clamped to 0..max.
+ */
+export function parseStackCount(raw: string, previous: number, max: number): number {
+  const cap = Math.max(0, Math.trunc(max));
+  const prior = Math.min(cap, Math.max(0, Math.trunc(previous) || 0));
+  const text = raw.trim();
+  if (!/^\d+$/.test(text)) return prior;
+  const n = Number(text);
+  if (!Number.isSafeInteger(n)) return prior;
+  return Math.min(cap, n);
+}
+
 type Item = StackChip & { cap: number };
 
 export function buildStack(buyInCents: number, players: number, chips: StackChip[]): StackPlan {

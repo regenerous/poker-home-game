@@ -1,9 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { valueCents } from "../lib/chips";
 import { formatMoney } from "../lib/money";
-import { buildStack, chipsShort, maxPerPlayer, stackValue, type StackChip } from "../lib/stacks";
-import { activeSet, goToStep, resetStack, setBuyIn, startGame, syncStack, tweakStack, updateChip, useApp } from "../store";
-import { Check, ChipFace, Disc, Nav, StepButton, Stepper } from "../ui";
+import { buildStack, chipsShort, maxPerPlayer, parseStackCount, stackValue, type StackChip } from "../lib/stacks";
+import { activeSet, goToStep, resetStack, setBuyIn, setStackCount, startGame, syncStack, tweakStack, updateChip, useApp } from "../store";
+import { Check, ChipFace, Disc, Nav, PlainInput, StepButton, Stepper } from "../ui";
 
 export function StacksScreen() {
   const app = useApp();
@@ -154,12 +154,20 @@ export function StacksScreen() {
                         {left >= 0 ? ` · ${left} left` : ` · need ${-left} more`}
                       </div>
                     </div>
-                    <div className="stack-stepper">
-                      <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => tweakStack(c.id, -1)} />
-                      <div className="stack-count" data-testid={`count-${c.id}`}>
-                        {n}
+                    <div className="stack-controls">
+                      <div className="stack-stepper">
+                        <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => tweakStack(c.id, -1)} />
+                        <CountField id={c.id} name={c.name} count={n} cap={cap} onCommit={(next) => setStackCount(c.id, next)} />
+                        <StepButton sign="+" tone="plus" label={`More ${c.name}`} disabled={n >= cap} onClick={() => tweakStack(c.id, 1)} />
                       </div>
-                      <StepButton sign="+" tone="plus" label={`More ${c.name}`} disabled={n >= cap} onClick={() => tweakStack(c.id, 1)} />
+                      <div className="stack-presets">
+                        <button type="button" className="stack-preset" aria-label={`Set ${c.name} to zero`} disabled={n <= 0} onClick={() => setStackCount(c.id, 0)}>
+                          0
+                        </button>
+                        <button type="button" className="stack-preset" aria-label={`Set ${c.name} to max`} disabled={n >= cap} onClick={() => setStackCount(c.id, cap)}>
+                          Max
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -174,6 +182,53 @@ export function StacksScreen() {
         </>
       )}
     </>
+  );
+}
+
+function CountField({
+  id,
+  name,
+  count,
+  cap,
+  onCommit,
+}: {
+  id: string;
+  name: string;
+  count: number;
+  cap: number;
+  onCommit: (next: number) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(count));
+  if (!editing) {
+    return (
+      <button type="button" className="stack-count" data-testid={`count-${id}`} aria-label={`Edit ${name} count`} onClick={() => {
+        setDraft(String(count));
+        setEditing(true);
+      }}>
+        {count}
+      </button>
+    );
+  }
+  return (
+    <PlainInput
+      className="stack-count stack-count-input"
+      data-testid={`count-${id}`}
+      aria-label={`Edit ${name} count`}
+      inputMode="numeric"
+      pattern="[0-9]*"
+      enterKeyHint="done"
+      autoFocus
+      value={draft}
+      onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ""))}
+      onBlur={() => {
+        onCommit(parseStackCount(draft, count, cap));
+        setEditing(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+      }}
+    />
   );
 }
 

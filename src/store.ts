@@ -223,14 +223,19 @@ export function syncStack() {
   });
 }
 
-export function tweakStack(chipId: string, delta: number) {
+export function setStackCount(chipId: string, count: number) {
   syncStack();
   const set = activeSet(state);
   const chip = set.chips.find((c) => c.id === chipId);
   const stack = { ...(state.game.stack ?? {}) };
   const cap = maxPerPlayer(chip?.owned ?? 0, state.game.players.length);
-  stack[chipId] = clamp((stack[chipId] ?? 0) + delta, 0, cap);
+  stack[chipId] = clamp(count, 0, cap);
   patchGame({ ...state.game, stack });
+}
+
+export function tweakStack(chipId: string, delta: number) {
+  syncStack();
+  setStackCount(chipId, (state.game.stack?.[chipId] ?? 0) + delta);
 }
 
 export function resetStack() {

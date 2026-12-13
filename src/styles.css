@@ -414,14 +414,43 @@ h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.4px; line-height: 41p
   text-align: center;
 }
 .stack-line { align-items: center; gap: 8px; min-height: 64px; padding: 8px 12px; }
+.stack-controls { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; max-width: 100%; }
 .stack-stepper { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; }
+.stack-presets { display: flex; gap: 8px; }
+.stack-preset {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: #c5d5cc;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+}
+.stack-preset:disabled {
+  color: #5c7066;
+  border-color: rgba(255, 255, 255, 0.08);
+}
 .stack-count {
-  min-width: 28px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
   text-align: center;
   font-size: 17px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 44px;
   font-variant-numeric: tabular-nums;
+}
+.stack-count-input {
+  border: 1px solid var(--acc);
+  background: #0d1411;
+  color: var(--ink);
+  line-height: 22px;
 }
 .stack-meta { font-size: 13px; line-height: 18px; color: var(--sub); margin-top: 2px; }
 .inv-right { text-align: right; }
