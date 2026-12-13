@@ -8,7 +8,8 @@
     <meta name="description" content="Poker home-cash-game tracker" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Opaque. black-translucent on iOS 26 standalone leaves an unpaintable strip the height of the status bar under the web view, so a bottom-fixed tab bar sits that far above the glass. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Home Game" />
     <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />
     <link rel="icon" href="%BASE_URL%icons/favicon-32.png" type="image/png" />

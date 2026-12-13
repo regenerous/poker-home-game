@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { APP_VERSION, toggleDebug } from "../debug";
 import { closeSettings, eraseAll, exportBackup, importBackup, setHostName, useApp } from "../store";
 import { Nav, PlainInput, Sheet } from "../ui";
 
@@ -7,6 +8,7 @@ export function SettingsScreen() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [erase, setErase] = useState(false);
+  const [taps, setTaps] = useState(0);
 
   function download() {
     const blob = new Blob([exportBackup()], { type: "application/json" });
@@ -84,6 +86,22 @@ export function SettingsScreen() {
           </div>
         </Sheet>
       )}
+
+      <button
+        type="button"
+        className="version"
+        onClick={() => {
+          const next = taps + 1;
+          if (next >= 5) {
+            setTaps(0);
+            toggleDebug();
+            return;
+          }
+          setTaps(next);
+        }}
+      >
+        Home Game {APP_VERSION}
+      </button>
 
       {erase && (
         <Sheet title="Erase everything?" onClose={() => setErase(false)}>

@@ -121,12 +121,14 @@ export function TabBar({ tab, onChange }: { tab: "game" | "chips" | "standings";
   ] as const;
   return (
     <nav className="tabbar" aria-label="Sections">
-      {items.map(([id, label, icon]) => (
-        <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => onChange(id)}>
-          {icon}
-          <span>{label}</span>
-        </button>
-      ))}
+      <div className="tabbar-row">
+        {items.map(([id, label, icon]) => (
+          <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => onChange(id)}>
+            {icon}
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
     </nav>
   );
 }

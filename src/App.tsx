@@ -1,3 +1,4 @@
+import { DebugPanel } from "./DebugPanel";
 import { HistoryScreen } from "./screens/Standings";
 import { ChipsScreen } from "./screens/Chips";
 import { GameScreen } from "./screens/Game";
@@ -22,6 +23,7 @@ export function App() {
         </div>
       </main>
       <TabBar tab={app.tab} onChange={setTab} />
+      <DebugPanel />
       {app.flash && (
         <div className="toast" role="status">
           {app.flash}
