@@ -50,8 +50,8 @@ export type Game = {
   stackKey: string | null;
   /** Frozen when the game starts so later chip-set edits don't rewrite the night. */
   chips: SnapChip[] | null;
-  /** Player ids, most recent rebuy last. */
-  rebuys: string[];
+  /** Extra stacks bought after the opening buy-in, most recent last. */
+  rebuys: Rebuy[];
   /** Payment id → marked paid while settling. */
   paid: Record<string, boolean>;
   countingId: string | null;
@@ -73,11 +73,20 @@ export type SavedGame = {
   }[];
 };
 
+export type Rebuy = {
+  playerId: string;
+  cents: number;
+  /** Chips actually handed over for this rebuy. */
+  chips: Record<string, number>;
+};
+
 export type Settings = {
   hostName: string;
   apiKey: string;
   /** Empty means "use the URL baked in at build time". */
   photoProxyUrl: string;
+  /** Empty means Grok 4.7, the accurate default. */
+  visionModel: string;
 };
 
 export type DB = {

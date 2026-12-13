@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { addPlayer, cancelSetup, dealChips, isHost, removePlayer, renamePlayer, setBlind, setBuyIn, togglePaid, useApp } from "../store";
-import { Avatar, MoneyField, Nav, StepButton, Stepper, Toggle } from "../ui";
+import { Avatar, MoneyField, Nav, selectAllOnFocus, scrollWindowToTop, StepButton, Stepper, Toggle } from "../ui";
 
 export function SetupScreen() {
   const app = useApp();
@@ -55,10 +55,15 @@ export function SetupScreen() {
                 {editing === p.id ? (
                   <input
                     className="name-field"
+                    spellCheck={false}
+                    autoCorrect="off"
+                    autoCapitalize="off"
                     aria-label={`Rename ${p.name}`}
                     defaultValue={p.name}
                     autoFocus
+                    onFocus={(e) => selectAllOnFocus(e.currentTarget)}
                     onBlur={(e) => {
+                      scrollWindowToTop();
                       renamePlayer(p.id, e.target.value);
                       setEditing(null);
                     }}
@@ -96,6 +101,11 @@ export function SetupScreen() {
             className="add-field"
             placeholder="Add player name"
             aria-label="Add player name"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
+            onFocus={(e) => selectAllOnFocus(e.currentTarget)}
+            onBlur={() => scrollWindowToTop()}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             enterKeyHint="done"

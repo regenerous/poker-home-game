@@ -100,8 +100,8 @@ export function StacksScreen() {
                     </div>
                     <div className="stack-name">{c.name}</div>
                     <div className="stack-step">
-                      <StepButton sign="−" tone="idle" label={`Fewer ${c.name}`} onClick={() => tweakStack(c.id, -1)} />
-                      <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => tweakStack(c.id, 1)} />
+                      <StepButton large sign="−" tone="idle" label={`Fewer ${c.name}`} onClick={() => tweakStack(c.id, -1)} />
+                      <StepButton large sign="+" tone="plus" label={`More ${c.name}`} onClick={() => tweakStack(c.id, 1)} />
                     </div>
                   </div>
                 );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCountRequest, countPrompt, effectivePhotoProxy, parseChipCountResponse, resolveCountEndpoint, type VisionChip } from "./vision";
+import { buildCountRequest, countPrompt, effectivePhotoProxy, estimateCents, formatPhotoCost, parseChipCountResponse, resolveCountEndpoint, type VisionChip } from "./vision";
 
 const chips: VisionChip[] = [
   { id: "white", name: "White", label: 1, valueCents: 1, rim: "#f2f2ee" },
@@ -55,8 +55,13 @@ describe("photo count parsing", () => {
     expect(request.method).toBe("POST");
     expect(request.headers["X-Api-Key"]).toBe("test-key");
     expect(request.headers["Content-Type"]).toBe("application/json");
-    expect(request.body.model).toBe("grok-4.7");
-    expect(request.body.messages[1].content[0]).toMatchObject({ type: "image_url" });
+    expect(request.body.model).toBe("grok-4.3");
+    expect(request.body.reasoning_effort).toBe("low");
+    expect(request.body.max_tokens).toBe(512);
+    expect(request.body.messages[1].content[0]).toMatchObject({
+      type: "image_url",
+      image_url: { detail: "high" },
+    });
   });
 
   it("tells the model the chip set", () => {
@@ -65,5 +70,24 @@ describe("photo count parsing", () => {
     expect(prompt).toContain("printed 500");
     expect(prompt).toContain("#e0359b");
     expect(prompt).toContain('"counts"');
+    expect(prompt).toContain("side edges");
+    expect(prompt).toContain("top face");
+    expect(prompt).toContain("50 is not 5");
+  });
+
+  it("keeps an edge count separate from the total and flags unknown labels", () => {
+    const text = '{"stacks":[{"id":"pink","edges":4}],"counts":{"pink":5,"7":2},"confidence":0.6}';
+    const read = parseChipCountResponse(text, chips);
+    expect(read.counts.pink).toBe(5);
+    expect(read.stacks).toEqual([{ id: "pink", edges: 4, count: 4 }]);
+    expect(read.flagged).toContain("7");
+    expect(read.confidence).toBe(0.6);
+  });
+
+  it("prices a photo from token counts", () => {
+    // 1,000 input + 1,000 output on grok-4.3: $0.00125 + $0.0025 = 0.375¢
+    const cents = estimateCents("grok-4.3", 1000, 1000);
+    expect(cents).toBeCloseTo(0.375, 5);
+    expect(formatPhotoCost(0.375)).toBe("~0.4¢");
   });
 });

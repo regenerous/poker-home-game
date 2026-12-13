@@ -1,5 +1,6 @@
 import { valueCents, type ChipSet } from "./chips";
-import type { Game, GamePlayer, SavedGame, SnapChip } from "../types";
+import { buildStack } from "./stacks";
+import type { Game, GamePlayer, Rebuy, SavedGame, SnapChip } from "../types";
 import type { Seat } from "./settle";
 
 export function activeChips(game: Game, set: ChipSet): SnapChip[] {
@@ -26,12 +27,17 @@ export function stackInputKey(game: Game, set: ChipSet): string {
   });
 }
 
-export function potCents(game: Pick<Game, "players" | "buyInCents">): number {
-  return game.players.reduce((s, p) => s + p.buyIns * game.buyInCents, 0);
+export function playerInCents(player: Pick<GamePlayer, "id" | "buyIns">, buyInCents: number, rebuys: Rebuy[]): number {
+  const extra = rebuys.filter((r) => r.playerId === player.id).reduce((s, r) => s + r.cents, 0);
+  return player.buyIns * buyInCents + extra;
 }
 
-export function cashCollectedCents(game: Pick<Game, "players" | "buyInCents">): number {
-  return game.players.filter((p) => p.paidCash).reduce((s, p) => s + p.buyIns * game.buyInCents, 0);
+export function potCents(game: Pick<Game, "players" | "buyInCents" | "rebuys">): number {
+  return game.players.reduce((s, p) => s + playerInCents(p, game.buyInCents, game.rebuys), 0);
+}
+
+export function cashCollectedCents(game: Pick<Game, "players" | "buyInCents" | "rebuys">): number {
+  return game.players.filter((p) => p.paidCash).reduce((s, p) => s + playerInCents(p, game.buyInCents, game.rebuys), 0);
 }
 
 export function playerStackCents(player: GamePlayer, chips: SnapChip[]): number {
@@ -48,7 +54,7 @@ export function seatsFromGame(game: Game, chips: SnapChip[]): Seat[] {
     id: p.id,
     name: p.name,
     paidCash: p.paidCash,
-    buyInCents: p.buyIns * game.buyInCents,
+    buyInCents: playerInCents(p, game.buyInCents, game.rebuys),
     finalCents: playerStackCents(p, chips),
   }));
 }
@@ -65,14 +71,75 @@ export function seatsFromSaved(game: SavedGame): Seat[] {
 
 export type Handoff = { chip: SnapChip; want: number; give: number };
 
-/** Chips to push across for one more buy-in, given what's already on the table. */
-export function rebuyHandoff(stack: Record<string, number>, chips: SnapChip[], buyIns: number[]): Handoff[] {
-  const dealt = buyIns.reduce((s, n) => s + n, 0);
-  return chips
-    .filter((c) => (stack[c.id] ?? 0) > 0)
+export type RebuyPlan = {
+  lines: Handoff[];
+  /** Every wanted chip is still in the box, and the chips add up to the rebuy. */
+  exact: boolean;
+  short: boolean;
+  impossible: boolean;
+  suggestion: string;
+};
+
+/** Chips already out of the box: one opening stack per player, plus each rebuy. */
+export function chipsDealt(players: number, stack: Record<string, number> | null, rebuys: Rebuy[]): Record<string, number> {
+  const dealt: Record<string, number> = {};
+  for (const [id, n] of Object.entries(stack ?? {})) dealt[id] = n * players;
+  for (const rebuy of rebuys) {
+    for (const [id, n] of Object.entries(rebuy.chips ?? {})) dealt[id] = (dealt[id] ?? 0) + n;
+  }
+  return dealt;
+}
+
+/**
+ * Chips to hand over for a rebuy. The player keeps what is already in front
+ * of them. When the amount is the buy-in, use that same starting stack.
+ * Any other amount is built from whatever is still in the box.
+ */
+export function planRebuy(
+  amountCents: number,
+  game: Pick<Game, "buyInCents" | "stack" | "players" | "rebuys">,
+  chips: SnapChip[],
+): RebuyPlan {
+  const dealt = chipsDealt(game.players.length, game.stack, game.rebuys);
+  const leftOf = (id: string, owned: number) => Math.max(0, owned - (dealt[id] ?? 0));
+  const stack = game.stack ?? {};
+
+  let wanted: Record<string, number> = {};
+  if (amountCents === game.buyInCents && Object.values(stack).some((n) => n > 0)) {
+    wanted = { ...stack };
+  } else {
+    const plan = buildStack(
+      amountCents,
+      1,
+      chips.map((c) => ({
+        id: c.id,
+        name: c.name,
+        label: c.label,
+        valueCents: c.valueCents,
+        owned: leftOf(c.id, c.owned),
+        included: (c.included || (stack[c.id] ?? 0) > 0) && c.valueCents > 0 && leftOf(c.id, c.owned) > 0,
+      })),
+    );
+    if (!plan.ok) {
+      return { lines: [], exact: false, short: false, impossible: true, suggestion: plan.suggestion };
+    }
+    wanted = plan.counts;
+  }
+
+  const lines = chips
+    .filter((c) => (wanted[c.id] ?? 0) > 0)
     .map((c) => {
-      const want = stack[c.id] ?? 0;
-      const left = Math.max(0, c.owned - want * dealt);
+      const want = wanted[c.id] ?? 0;
+      const left = leftOf(c.id, c.owned);
       return { chip: c, want, give: Math.min(want, left) };
     });
+  const short = lines.some((l) => l.give < l.want);
+  const value = lines.reduce((s, l) => s + l.give * l.chip.valueCents, 0);
+  return {
+    lines,
+    exact: !short && value === amountCents,
+    short,
+    impossible: false,
+    suggestion: short ? "The box doesn't have a full extra stack." : "",
+  };
 }

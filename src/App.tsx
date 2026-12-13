@@ -9,6 +9,10 @@ import { TabBar } from "./ui";
 export function App() {
   const app = useApp();
   return (
+    <>
+    <div className="rotate-lock" role="dialog" aria-label="Rotate to portrait">
+      Turn the phone upright to keep using Home Game.
+    </div>
     <div className="app">
       <main className="scroll">
         <div className="page">
@@ -26,5 +30,6 @@ export function App() {
       {app.settingsOpen && <SettingsScreen />}
       {app.historyId && <HistoryScreen id={app.historyId} />}
     </div>
+    </>
   );
 }

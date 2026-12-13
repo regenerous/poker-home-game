@@ -11,7 +11,25 @@
  * https://docs.grok.com/developers/model-capabilities/legacy/chat-completions
  */
 
-export const GROK_VISION_MODEL = "grok-4.7";
+/**
+ * Cheapest current vision model. grok-4.3 reads images and is $1.25 / $2.50
+ * per 1M input / output tokens. grok-4.5, 4.6, and 4.7 are $2 / $6.
+ * Prices: https://docs.grok.com/developers/pricing (8 Dec 2026).
+ * Model page: https://docs.grok.com/developers/models/grok-4.3
+ */
+export const GROK_VISION_MODEL = "grok-4.3";
+
+export const VISION_MODELS = [
+  { id: "grok-4.3", label: "Grok 4.3", inputPerMillion: 1.25, outputPerMillion: 2.5 },
+  { id: "grok-4.5", label: "Grok 4.5", inputPerMillion: 2, outputPerMillion: 6 },
+  { id: "grok-4.6", label: "Grok 4.6", inputPerMillion: 2, outputPerMillion: 6 },
+  { id: "grok-4.7", label: "Grok 4.7", inputPerMillion: 2, outputPerMillion: 6 },
+] as const;
+
+/** Enough for a short low-effort pass plus the JSON, not a long writeup. */
+export const MAX_COUNT_TOKENS = 512;
+
+export const PRICING_URL = "https://docs.grok.com/developers/pricing";
 
 /** Baked in at build time from VITE_PHOTO_PROXY_URL. Empty when unset. */
 export const BUILT_IN_PROXY_URL = (import.meta.env.VITE_PHOTO_PROXY_URL ?? "").trim();
@@ -27,9 +45,27 @@ export type VisionChip = {
   rim: string;
 };
 
+export type StackNote = {
+  id: string;
+  edges: number | null;
+  count: number;
+};
+
+export type TokenUse = {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  /** Estimated cents for this photo. Null when the response had no usage. */
+  cents: number | null;
+};
+
 export type ChipCountRead = {
   counts: Record<string, number>;
   notes: string;
+  stacks: StackNote[];
+  confidence: number | null;
+  flagged: string[];
+  usage: TokenUse | null;
 };
 
 export class VisionError extends Error {
@@ -42,30 +78,22 @@ export class VisionError extends Error {
 }
 
 export const PHOTO_TIPS = [
-  "Spread the chips out so stacks stay short.",
-  "Shoot from above, at a slight angle.",
-  "Keep every chip in frame on a plain background.",
+  "Shoot from a low side angle so each chip edge is visible, or spread stacks into piles of 5 or fewer.",
+  "The top face is one chip, not an extra one.",
+  "Use a plain background and keep shadows off the stacks.",
 ];
 
 export function countPrompt(chips: VisionChip[]): string {
-  const lines = chips.map(
-    (c) =>
-      `- id "${c.id}", name ${c.name}, printed ${c.label}, worth ${c.valueCents} cents, rim ${c.rim}`,
-  );
+  const lines = chips.map((c) => `${c.id}: ${c.name}, printed ${c.label}, ${c.valueCents}¢, ${c.rim}`);
   return [
-    "Count the physical poker chips in this photo.",
-    "Only these chips exist:",
+    "Count poker-chip stacks. JSON only. No prose.",
+    "Chips (id: color, printed label, cents, rim):",
     ...lines,
-    "",
-    "Reply with JSON only, no markdown, in this shape:",
-    '{"counts":{"<id>":0}, "notes":"what you are unsure about"}',
-    "",
-    "Rules:",
-    "- counts are non-negative integers, with one key per chip id listed above",
-    "- count every chip of that color, including short stacks and single chips",
-    "- if a color is not in the photo, use 0",
-    "- do not invent colors that are not in the list",
-    "- if a stack is partly hidden, give your best count and say so in notes",
+    "Color first, then the printed label. 50 is not 5. Blue is printed 50.",
+    "Count distinct side edges only. The top face is the top chip, not an extra chip.",
+    "Ignore shadows, table seams, and rim highlights. If unsure, count fewer.",
+    '{"stacks":[{"id":"blue","edges":4}],"counts":{"blue":4},"confidence":0.8}',
+    "edges is the number of side edges seen. counts is the total per id.",
   ].join("\n");
 }
 
@@ -85,9 +113,11 @@ export function parseChipCountResponse(text: string, chips: VisionChip[]): ChipC
       "The photo came back in a form I couldn't read. Enter the counts by hand.",
     );
   }
-  const obj = parsed as { counts?: unknown; notes?: unknown };
+  const obj = parsed as { counts?: unknown; notes?: unknown; stacks?: unknown };
   const raw = obj.counts && typeof obj.counts === "object" ? (obj.counts as Record<string, unknown>) : null;
-  if (!raw) {
+  const flagged: string[] = [];
+  const stacks = readStacks(obj.stacks, chips, flagged);
+  if (!raw && stacks.length === 0) {
     throw new VisionError(
       "bad",
       "The photo came back without chip counts. Enter them by hand.",
@@ -95,13 +125,53 @@ export function parseChipCountResponse(text: string, chips: VisionChip[]): ChipC
   }
   const counts: Record<string, number> = {};
   for (const chip of chips) counts[chip.id] = 0;
-  for (const [key, value] of Object.entries(raw)) {
-    const chip = matchChip(key, chips);
-    const n = asCount(value);
-    if (chip && n !== null) counts[chip.id] = n;
+  if (raw) {
+    for (const [key, value] of Object.entries(raw)) {
+      const chip = matchChip(key, chips);
+      const n = asCount(value);
+      if (!chip) {
+        flagged.push(key);
+        continue;
+      }
+      if (n !== null) counts[chip.id] = n;
+    }
+  } else {
+    for (const stack of stacks) counts[stack.id] = (counts[stack.id] ?? 0) + stack.count;
   }
-  const notes = typeof obj.notes === "string" ? obj.notes.trim().slice(0, 280) : "";
-  return { counts, notes };
+  const notes = [typeof obj.notes === "string" ? obj.notes.trim() : "", flagged.length ? `Ignored ${flagged.join(", ")}.` : ""]
+    .filter(Boolean)
+    .join(" ")
+    .slice(0, 280);
+  const confidence = asConfidence((obj as { confidence?: unknown }).confidence);
+  return { counts, notes, stacks, confidence, flagged, usage: null };
+}
+
+export function readUsage(data: unknown, model: string): TokenUse | null {
+  const usage = (data as { usage?: Record<string, unknown> } | null)?.usage;
+  if (!usage || typeof usage !== "object") return null;
+  const inputTokens = asCount(usage.prompt_tokens) ?? 0;
+  const outputTokens = asCount(usage.completion_tokens) ?? 0;
+  const totalTokens = asCount(usage.total_tokens) ?? inputTokens + outputTokens;
+  const ticks = typeof usage.cost_in_usd_ticks === "number" ? usage.cost_in_usd_ticks : null;
+  const cents = ticks !== null ? ticks / 1e8 : estimateCents(model, inputTokens, outputTokens);
+  return { inputTokens, outputTokens, totalTokens, cents };
+}
+
+export function estimateCents(model: string, inputTokens: number, outputTokens: number): number | null {
+  const row = VISION_MODELS.find((m) => m.id === model);
+  if (!row) return null;
+  return (inputTokens * row.inputPerMillion + outputTokens * row.outputPerMillion) / 10_000;
+}
+
+export function formatPhotoCost(cents: number): string {
+  if (cents < 0.1) return `~${cents.toFixed(2)}¢`;
+  if (cents < 10) return `~${cents.toFixed(1)}¢`;
+  return `~${Math.round(cents)}¢`;
+}
+
+export function resolveVisionModel(stored: string | undefined): string {
+  const id = (stored ?? "").trim();
+  return VISION_MODELS.some((m) => m.id === id) ? id : GROK_VISION_MODEL;
 }
 
 /** A saved URL wins. An empty setting uses the URL baked in at build time. */
@@ -131,7 +201,13 @@ export function resolveCountEndpoint(raw: string): string | null {
   return url.toString();
 }
 
-export function buildCountRequest(opts: { endpoint: string; apiKey: string; dataUrl: string; chips: VisionChip[] }) {
+export function buildCountRequest(opts: {
+  endpoint: string;
+  apiKey: string;
+  dataUrl: string;
+  chips: VisionChip[];
+  model?: string;
+}) {
   return {
     method: "POST" as const,
     headers: {
@@ -139,12 +215,14 @@ export function buildCountRequest(opts: { endpoint: string; apiKey: string; data
       "X-Api-Key": opts.apiKey.trim(),
     },
     body: {
-      model: GROK_VISION_MODEL,
+      model: resolveVisionModel(opts.model),
       temperature: 0,
+      reasoning_effort: "low",
+      max_tokens: MAX_COUNT_TOKENS,
       messages: [
         {
           role: "system",
-          content: "You count physical poker chips in a photo and reply with JSON only.",
+          content: "Reply with JSON only.",
         },
         {
           role: "user",
@@ -166,6 +244,7 @@ export async function countChipsFromPhoto(opts: {
   proxyUrl?: string;
   /** Full endpoint, used by tests. Wins over proxyUrl. */
   endpoint?: string;
+  model?: string;
 }): Promise<ChipCountRead> {
   const key = opts.apiKey.trim();
   if (!key) {
@@ -175,7 +254,8 @@ export async function countChipsFromPhoto(opts: {
   if (!endpoint) {
     throw new VisionError("noproxy", MISSING_PROXY_MESSAGE);
   }
-  const request = buildCountRequest({ endpoint, apiKey: key, dataUrl: opts.dataUrl, chips: opts.chips });
+  const model = resolveVisionModel(opts.model);
+  const request = buildCountRequest({ endpoint, apiKey: key, dataUrl: opts.dataUrl, chips: opts.chips, model });
   let res: Response;
   try {
     res = await fetch(endpoint, {
@@ -202,7 +282,9 @@ export async function countChipsFromPhoto(opts: {
   if (!text) {
     throw new VisionError("bad", "The counter didn't return a count. Enter the chips by hand.");
   }
-  return parseChipCountResponse(text, opts.chips);
+  const read = parseChipCountResponse(text, opts.chips);
+  read.usage = readUsage(data, model);
+  return read;
 }
 
 /** Shrink a camera photo before it leaves the phone. */
@@ -239,9 +321,37 @@ function extractJson(text: string): unknown {
 
 function matchChip(key: string, chips: VisionChip[]): VisionChip | undefined {
   const k = key.trim().toLowerCase();
-  return chips.find(
-    (c) => c.id.toLowerCase() === k || c.name.toLowerCase() === k || String(c.label) === k,
+  return (
+    chips.find((c) => c.id.toLowerCase() === k) ??
+    chips.find((c) => c.name.toLowerCase() === k || k.startsWith(`${c.name.toLowerCase()} `)) ??
+    chips.find((c) => String(c.label) === k)
   );
+}
+
+function readStacks(raw: unknown, chips: VisionChip[], flagged: string[]): StackNote[] {
+  if (!Array.isArray(raw)) return [];
+  const stacks: StackNote[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as { id?: unknown; edges?: unknown; edgesSeen?: unknown; count?: unknown };
+    const key = typeof row.id === "string" ? row.id : "";
+    const chip = key ? matchChip(key, chips) : undefined;
+    if (!chip) {
+      if (key) flagged.push(key);
+      continue;
+    }
+    const edges = asCount(row.edges ?? row.edgesSeen);
+    const count = asCount(row.count) ?? edges;
+    if (count === null) continue;
+    stacks.push({ id: chip.id, edges, count });
+  }
+  return stacks;
+}
+
+function asConfidence(value: unknown): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return null;
+  return Math.min(1, Math.max(0, n));
 }
 
 function asCount(value: unknown): number | null {

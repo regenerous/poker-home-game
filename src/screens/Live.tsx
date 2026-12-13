@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { cashCollectedCents, potCents, rebuyHandoff } from "../lib/game";
+import { cashCollectedCents, planRebuy, playerInCents, potCents } from "../lib/game";
 import { formatMoney } from "../lib/money";
 import { cancelGame, endGame, rebuy, undoRebuy, useApp } from "../store";
-import { Avatar, Nav, Sheet, Stepper } from "../ui";
+import { Avatar, MoneyField, Nav, Sheet, Stepper } from "../ui";
 
 export function LiveScreen() {
   const app = useApp();
@@ -11,14 +11,13 @@ export function LiveScreen() {
   const pot = potCents(game);
   const cash = cashCollectedCents(game);
   const owed = pot - cash;
-  const buyIns = game.players.reduce((s, p) => s + p.buyIns, 0);
-  const rebuys = buyIns - game.players.length;
+  const rebuyCount = game.rebuys.length;
   const cashPct = pot > 0 ? Math.round((cash / pot) * 100) : 0;
   const [pending, setPending] = useState<string | null>(null);
+  const [amount, setAmount] = useState(game.buyInCents);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const player = game.players.find((p) => p.id === pending);
-  const hand = player ? rebuyHandoff(game.stack ?? {}, chips, game.players.map((p) => p.buyIns)) : [];
-  const short = hand.some((h) => h.give < h.want);
+  const plan = player ? planRebuy(amount, game, chips) : null;
 
   return (
     <>
@@ -41,10 +40,10 @@ export function LiveScreen() {
           </div>
           <div style={{ textAlign: "right", paddingTop: 2 }}>
             <div className="t2" style={{ fontSize: 12 }}>
-              {buyIns} buy-in{buyIns === 1 ? "" : "s"}
+              {game.players.length} buy-in{game.players.length === 1 ? "" : "s"}
             </div>
             <div className="t2" style={{ fontSize: 12 }}>
-              {rebuys} rebuy{rebuys === 1 ? "" : "s"}
+              {rebuyCount} rebuy{rebuyCount === 1 ? "" : "s"}
             </div>
           </div>
         </div>
@@ -66,7 +65,7 @@ export function LiveScreen() {
 
       <div className="sec">
         <span>Players</span>
-        <b className="quiet">Tap Rebuy to add {formatMoney(game.buyInCents)}</b>
+        <b className="quiet">Rebuy defaults to {formatMoney(game.buyInCents)}</b>
       </div>
       <div className="card">
         {game.players.map((p) => (
@@ -77,11 +76,17 @@ export function LiveScreen() {
                 {p.name}
                 {p.paidCash && <span className="pill cash">CASH</span>}
               </div>
-              <div className="t2 money">
-                In {formatMoney(p.buyIns * game.buyInCents)} · {p.buyIns} buy-in{p.buyIns === 1 ? "" : "s"}
-              </div>
+              <div className="t2 money">{inLine(p, game.buyInCents, game.rebuys)}</div>
             </div>
-            <button type="button" className="rebuy" data-testid={`rebuy-${p.name}`} onClick={() => setPending(p.id)}>
+            <button
+              type="button"
+              className="rebuy"
+              data-testid={`rebuy-${p.name}`}
+              onClick={() => {
+                setAmount(game.buyInCents);
+                setPending(p.id);
+              }}
+            >
               <span>+</span>Rebuy
             </button>
           </div>
@@ -104,14 +109,23 @@ export function LiveScreen() {
         </div>
       </div>
 
-      {player && (
+      {player && plan && (
         <Sheet title={`Rebuy · ${player.name}`} onClose={() => setPending(null)}>
-          <p className="note" style={{ marginBottom: 8 }}>
-            {short
-              ? "The box is short on some colors. Hand over what's left — the buy-in still counts."
-              : `Hand ${player.name} these chips (${formatMoney(game.buyInCents)}).`}
+          <label className="field">
+            Rebuy amount
+            <MoneyField cents={amount} label={`Rebuy amount for ${player.name}`} onChange={setAmount} min={100} max={200000} />
+          </label>
+          <p className="note">
+            {player.name} keeps every chip already in front of them. You are not taking any chips back. Hand over this extra stack, worth {formatMoney(amount)}.
           </p>
-          {hand.map((h) => (
+          {plan.impossible ? (
+            <p className="note">{plan.suggestion}</p>
+          ) : plan.short ? (
+            <p className="note">
+              The box does not have every chip in that stack. Hand over the shorter list. The rebuy still adds {formatMoney(amount)}.
+            </p>
+          ) : null}
+          {plan.lines.map((h) => (
             <div className="handoff" key={h.chip.id}>
               <span>
                 {h.chip.name} · {formatMoney(h.chip.valueCents)}
@@ -122,13 +136,14 @@ export function LiveScreen() {
               </b>
             </div>
           ))}
-          {hand.length === 0 && <p className="note">No starting stack was saved. The buy-in is still added.</p>}
           <div className="sheet-actions">
             <button
               type="button"
               className="btn"
+              disabled={plan.impossible || amount <= 0}
               onClick={() => {
-                rebuy(player.id);
+                const chipsGiven = Object.fromEntries(plan.lines.map((l) => [l.chip.id, l.give]));
+                rebuy(player.id, amount, chipsGiven);
                 setPending(null);
               }}
             >
@@ -164,4 +179,14 @@ export function LiveScreen() {
       )}
     </>
   );
+}
+
+function inLine(player: { id: string; buyIns: number }, buyInCents: number, rebuys: { playerId: string; cents: number }[]): string {
+  const extra = rebuys.filter((r) => r.playerId === player.id);
+  const total = playerInCents(player, buyInCents, extra.map((r) => ({ ...r, chips: {} })));
+  const odd = extra.some((r) => r.cents !== buyInCents);
+  const stacks = player.buyIns + extra.filter((r) => r.cents === buyInCents).length;
+  if (!odd) return `In ${formatMoney(total)} · ${stacks} buy-in${stacks === 1 ? "" : "s"}`;
+  const rebuySum = extra.reduce((s, r) => s + r.cents, 0);
+  return `In ${formatMoney(total)} · buy-in ${formatMoney(player.buyIns * buyInCents)} · rebuy ${formatMoney(rebuySum)}`;
 }

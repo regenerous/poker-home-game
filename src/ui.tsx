@@ -1,5 +1,47 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { formatMoney, parseDollarsToCents } from "./lib/money";
+
+/** iOS Safari ignores select() during focus. Set the range again on the next turn. */
+export function selectAllOnFocus(el: HTMLInputElement | HTMLTextAreaElement) {
+  const apply = () => {
+    const end = el.value.length;
+    try {
+      el.setSelectionRange(0, end);
+    } catch {
+      el.select();
+    }
+  };
+  apply();
+  window.setTimeout(apply, 0);
+}
+
+export function scrollWindowToTop() {
+  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+}
+
+type FieldAttrs = InputHTMLAttributes<HTMLInputElement>;
+
+export function PlainInput({ onFocus, onBlur, ...props }: FieldAttrs) {
+  return (
+    <input
+      spellCheck={false}
+      autoCorrect="off"
+      autoCapitalize="off"
+      {...props}
+      onFocus={(e) => {
+        if (e.currentTarget.type !== "color" && e.currentTarget.type !== "file") selectAllOnFocus(e.currentTarget);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        onBlur?.(e);
+        scrollWindowToTop();
+      }}
+    />
+  );
+}
 
 export function tick() {
   try {
@@ -142,9 +184,21 @@ export function Disc({ rim, stripe, width = 42 }: { rim: string; stripe: string;
   );
 }
 
-export function StepButton({ sign, onClick, tone = "idle", label }: { sign: "−" | "+"; onClick: () => void; tone?: "idle" | "plus"; label: string }) {
+export function StepButton({
+  sign,
+  onClick,
+  tone = "idle",
+  label,
+  large = false,
+}: {
+  sign: "−" | "+";
+  onClick: () => void;
+  tone?: "idle" | "plus";
+  label: string;
+  large?: boolean;
+}) {
   return (
-    <button type="button" className={tone === "plus" ? "stepbtn plus" : "stepbtn"} aria-label={label} onClick={() => { tick(); onClick(); }}>
+    <button type="button" className={["stepbtn", tone === "plus" ? "plus" : "", large ? "lg" : ""].filter(Boolean).join(" ")} aria-label={label} onClick={() => { tick(); onClick(); }}>
       {sign}
     </button>
   );
@@ -172,29 +226,36 @@ export function MoneyField({
       inputMode="decimal"
       className={className ? `money-field ${className}` : "money-field"}
       value={text ?? formatMoney(cents)}
+      spellCheck={false}
+      autoCorrect="off"
+      autoCapitalize="off"
       onFocus={(e) => {
         setText((Math.abs(cents) / 100).toFixed(2));
-        e.currentTarget.select();
+        selectAllOnFocus(e.currentTarget);
       }}
       onChange={(e) => {
         setText(e.target.value);
         const parsed = parseDollarsToCents(e.target.value);
         if (parsed !== null && parsed >= min && parsed <= max) onChange(parsed);
       }}
-      onBlur={() => setText(null)}
+      onBlur={() => {
+        setText(null);
+        scrollWindowToTop();
+      }}
     />
   );
 }
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  return (
+  return createPortal(
     <div className="scrim" onClick={onClose} role="presentation">
       <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="grip" />
         <div className="sheet-title">{title}</div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -246,9 +307,8 @@ export function IconCamera() {
 
 export function IconGear() {
   return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 3.2v2.1M12 18.7v2.1M3.2 12h2.1M18.7 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M18.2 5.8l-1.5 1.5M7.3 16.7l-1.5 1.5" strokeLinecap="round" />
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.1 7.1 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.49.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.74 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.14.23.42.32.66.22l2.39-.96c.49.38 1.03.7 1.62.94l.36 2.54c.05.24.26.41.5.41h3.84c.24 0 .44-.17.49-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.23.09.47 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z" />
     </svg>
   );
 }

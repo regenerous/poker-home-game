@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { BUILT_IN_PROXY_URL, PHOTO_TIPS, effectivePhotoProxy, resolveCountEndpoint } from "../lib/vision";
-import { closeSettings, eraseAll, exportBackup, importBackup, setApiKey, setHostName, setPhotoProxyUrl, useApp } from "../store";
-import { Nav, Sheet } from "../ui";
+import { BUILT_IN_PROXY_URL, PHOTO_TIPS, PRICING_URL, VISION_MODELS, effectivePhotoProxy, resolveCountEndpoint, resolveVisionModel } from "../lib/vision";
+import { closeSettings, eraseAll, exportBackup, importBackup, setApiKey, setHostName, setPhotoProxyUrl, setVisionModel, useApp } from "../store";
+import { Nav, PlainInput, Sheet } from "../ui";
 
 export function SettingsScreen() {
   const app = useApp();
@@ -34,14 +34,14 @@ export function SettingsScreen() {
       <div className="sec">You</div>
       <label className="field">
         Your name
-        <input className="plain-field" aria-label="Your name" value={app.settings.hostName} onChange={(e) => setHostName(e.target.value)} />
+        <PlainInput className="plain-field" aria-label="Your name" value={app.settings.hostName} onChange={(e) => setHostName(e.target.value)} />
       </label>
       <p className="help">The player with this name gets the Host badge. You are always the bank, even if you don't play.</p>
 
       <div className="sec">Photo counting</div>
       <label className="field">
         Photo proxy URL
-        <input
+        <PlainInput
           className="plain-field"
           aria-label="Photo proxy URL"
           inputMode="url"
@@ -64,7 +64,7 @@ export function SettingsScreen() {
       <label className="field">
         xAI API key
         <span className="keyrow">
-          <input
+          <PlainInput
             className="plain-field"
             aria-label="xAI API key"
             type={showKey ? "text" : "password"}
@@ -82,6 +82,28 @@ export function SettingsScreen() {
       </label>
       <p className="help">
         The key stays in this phone's storage and is not part of a backup. Each photo is posted to the proxy with this key in a header. The proxy forwards it to xAI and does not store it. Get a key at console.x.ai.
+      </p>
+      <label className="field">
+        Counting model
+        <select
+          className="plain-field"
+          aria-label="Counting model"
+          value={resolveVisionModel(app.settings.visionModel)}
+          onChange={(e) => setVisionModel(e.target.value)}
+        >
+          {VISION_MODELS.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label} · ${m.inputPerMillion.toFixed(2)} in / ${m.outputPerMillion.toFixed(2)} out
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="help">
+        Grok 4.3 is the cheapest model that can see a photo. Prices are per 1M tokens.{" "}
+        <a href={PRICING_URL} target="_blank" rel="noreferrer" style={{ color: "var(--acc)" }}>
+          xAI pricing
+        </a>
+        .
       </p>
       <ul className="tips">
         {PHOTO_TIPS.map((tip) => (

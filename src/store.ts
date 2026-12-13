@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
-import { activeChips, stackInputKey } from "./lib/game";
+import { activeChips, playerInCents, stackInputKey } from "./lib/game";
 import { buildStack } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
 import type { DB, Game, GamePlayer, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
@@ -16,12 +16,14 @@ type Extra = {
   standingsTab: StandingsTab;
   /** History game open as a full-screen detail. */
   historyId: string | null;
+  /** Session-only camera photos. Not written to localStorage. */
+  photos: Record<string, string>;
 };
 
 export type Snapshot = DB & Extra;
 
 let state: DB = load();
-let extra: Extra = { flash: null, settingsOpen: false, tab: "game", standingsTab: "tonight", historyId: null };
+let extra: Extra = { flash: null, settingsOpen: false, tab: "game", standingsTab: "tonight", historyId: null, photos: {} };
 let snapshot: Snapshot = compose();
 const listeners = new Set<() => void>();
 let flashTimer = 0;
@@ -122,6 +124,18 @@ export function setApiKey(apiKey: string) {
 
 export function setPhotoProxyUrl(photoProxyUrl: string) {
   patch({ ...state, settings: { ...state.settings, photoProxyUrl } });
+}
+
+export function setVisionModel(visionModel: string) {
+  patch({ ...state, settings: { ...state.settings, visionModel } });
+}
+
+export function setPlayerPhoto(id: string, dataUrl: string | null) {
+  const photos = { ...extra.photos };
+  if (dataUrl) photos[id] = dataUrl;
+  else delete photos[id];
+  extra = { ...extra, photos };
+  publish(false);
 }
 
 export function setBuyIn(cents: number) {
@@ -294,23 +308,17 @@ export function startGame(): boolean {
   return true;
 }
 
-export function rebuy(playerId: string) {
+export function rebuy(playerId: string, cents: number, chips: Record<string, number>) {
   if (state.game.step !== "live" && state.game.step !== "count") return;
   patchGame({
     ...state.game,
-    rebuys: [...state.game.rebuys, playerId],
-    players: state.game.players.map((p) => (p.id === playerId ? { ...p, buyIns: p.buyIns + 1 } : p)),
+    rebuys: [...state.game.rebuys, { playerId, cents, chips }],
   });
 }
 
 export function undoRebuy() {
-  const id = state.game.rebuys[state.game.rebuys.length - 1];
-  if (!id) return;
-  patchGame({
-    ...state.game,
-    rebuys: state.game.rebuys.slice(0, -1),
-    players: state.game.players.map((p) => (p.id === id && p.buyIns > 1 ? { ...p, buyIns: p.buyIns - 1 } : p)),
-  });
+  if (!state.game.rebuys.length) return;
+  patchGame({ ...state.game, rebuys: state.game.rebuys.slice(0, -1) });
   showFlash("Rebuy removed");
 }
 
@@ -405,7 +413,7 @@ export function saveGame() {
     name: p.name,
     color: p.color,
     paidCash: p.paidCash,
-    buyInCents: p.buyIns * state.game.buyInCents,
+    buyInCents: playerInCents(p, state.game.buyInCents, state.game.rebuys),
     finalCents: finalOf(p, chips),
   }));
   const saved: SavedGame = {
@@ -419,7 +427,7 @@ export function saveGame() {
   let roster = state.roster;
   for (const p of state.game.players) roster = upsertRoster(roster, p);
   state = { ...state, roster, history: [saved, ...state.history], game: newGame(state.settings.hostName) };
-  extra = { ...extra, tab: "standings", standingsTab: "tonight", historyId: null };
+  extra = { ...extra, tab: "standings", standingsTab: "tonight", historyId: null, photos: {} };
   publish(true);
   showFlash("Saved to standings");
 }
@@ -430,6 +438,7 @@ export function deleteHistory(id: string) {
 }
 
 export function cancelGame() {
+  extra = { ...extra, photos: {} };
   patch({ ...state, game: newGame(state.settings.hostName) });
   showFlash("Game thrown away");
 }
@@ -546,7 +555,12 @@ export function importBackup(raw: string): boolean {
   const game = isGame(obj.game) ? obj.game : newGame(hostName);
   patch({
     version: 1,
-    settings: { hostName, apiKey: state.settings.apiKey, photoProxyUrl: state.settings.photoProxyUrl ?? "" },
+    settings: {
+      hostName,
+      apiKey: state.settings.apiKey,
+      photoProxyUrl: state.settings.photoProxyUrl ?? "",
+      visionModel: state.settings.visionModel ?? "",
+    },
     roster,
     sets,
     activeSetId,
@@ -559,8 +573,8 @@ export function importBackup(raw: string): boolean {
 
 export function eraseAll() {
   state = fresh(state.settings.hostName);
-  state = { ...state, settings: { hostName: state.settings.hostName, apiKey: "", photoProxyUrl: "" } };
-  extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", historyId: null };
+  state = { ...state, settings: { hostName: state.settings.hostName, apiKey: "", photoProxyUrl: "", visionModel: "" } };
+  extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", historyId: null, photos: {} };
   publish(true);
   showFlash("Everything on this phone was erased");
 }
@@ -655,7 +669,7 @@ function fresh(hostName = "Hugo"): DB {
   const game = newGame(hostName);
   return {
     version: 1,
-    settings: { hostName, apiKey: "", photoProxyUrl: "" },
+    settings: { hostName, apiKey: "", photoProxyUrl: "", visionModel: "" },
     roster: game.players.map((p) => ({ id: uid(), name: p.name, color: p.color, paidCash: p.paidCash })),
     sets: [set],
     activeSetId: set.id,
@@ -672,10 +686,42 @@ function load(): DB {
     if (data.version !== 1 || !Array.isArray(data.sets) || !data.game || !data.settings) return fresh();
     data.settings.photoProxyUrl = data.settings.photoProxyUrl ?? "";
     data.settings.apiKey = data.settings.apiKey ?? "";
+    data.settings.visionModel = data.settings.visionModel ?? "";
+    data.game = migrateRebuys(data.game as Game);
     return data as DB;
   } catch {
     return fresh();
   }
+}
+
+function migrateRebuys(game: Game): Game {
+  const raw = game.rebuys as unknown;
+  if (!Array.isArray(raw)) return { ...game, rebuys: [] };
+  const legacy: Record<string, number> = {};
+  const rebuys = raw.flatMap((item) => {
+    if (typeof item === "string") {
+      legacy[item] = (legacy[item] ?? 0) + 1;
+      return [{ playerId: item, cents: game.buyInCents, chips: { ...(game.stack ?? {}) } }];
+    }
+    if (item && typeof item === "object" && "playerId" in item) {
+      const rec = item as { playerId: string; cents?: number; chips?: Record<string, number> };
+      return [
+        {
+          playerId: String(rec.playerId),
+          cents: Number.isFinite(rec.cents) ? Math.trunc(rec.cents as number) : game.buyInCents,
+          chips: rec.chips && typeof rec.chips === "object" ? rec.chips : {},
+        },
+      ];
+    }
+    return [];
+  });
+  const players = Object.keys(legacy).length
+    ? game.players.map((p) => ({
+        ...p,
+        buyIns: p.buyIns > 0 ? Math.max(1, p.buyIns - (legacy[p.id] ?? 0)) : p.buyIns,
+      }))
+    : game.players;
+  return { ...game, rebuys, players };
 }
 
 function isChipSet(value: unknown): value is ChipSet {

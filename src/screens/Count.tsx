@@ -1,8 +1,21 @@
 import { useRef, useState } from "react";
 import { countedCents, playerStackCents, potCents } from "../lib/game";
 import { formatMoney } from "../lib/money";
-import { MISSING_PROXY_MESSAGE, PHOTO_TIPS, VisionError, countChipsFromPhoto, downscaleImage, effectivePhotoProxy, resolveCountEndpoint } from "../lib/vision";
 import {
+  MISSING_PROXY_MESSAGE,
+  PHOTO_TIPS,
+  VisionError,
+  countChipsFromPhoto,
+  downscaleImage,
+  effectivePhotoProxy,
+  formatPhotoCost,
+  resolveCountEndpoint,
+  resolveVisionModel,
+  type ChipCountRead,
+  type StackNote,
+} from "../lib/vision";
+import {
+  applyPhotoCounts,
   bumpChip,
   confirmPlayer,
   goToStep,
@@ -10,17 +23,26 @@ import {
   openSettings,
   setCountMode,
   setCounting,
+  setPlayerPhoto,
   setPlayerTotal,
-  applyPhotoCounts,
   useApp,
 } from "../store";
 import type { GamePlayer, SnapChip } from "../types";
 import { Avatar, Check, ChipFace, IconCamera, MoneyField, Nav, Sheet, StepButton, Stepper } from "../ui";
 
+type Progress = "pending" | "counting" | "done" | "error";
+
 type Phase =
   | { name: "tips"; playerId: string }
-  | { name: "loading"; playerId: string }
-  | { name: "review"; playerId: string; counts: Record<string, number>; notes: string }
+  | { name: "saved"; playerId: string }
+  | { name: "loading"; ids: string[]; progress: Record<string, Progress>; error?: string }
+  | {
+      name: "review";
+      ids: string[];
+      index: number;
+      reads: Record<string, ChipCountRead>;
+      drafts: Record<string, Record<string, number>>;
+    }
   | { name: "error"; playerId: string; message: string };
 
 export function CountScreen() {
@@ -38,35 +60,96 @@ export function CountScreen() {
   const waiting = game.players.filter((p) => !p.confirmed && p.id !== active?.id);
   const [phase, setPhase] = useState<Phase | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const fileFor = useRef<string | null>(null);
+  const leftApp = useRef(false);
+  const photos = app.photos;
+  const visionChips = chips.map((c) => ({ id: c.id, name: c.name, label: c.label, valueCents: c.valueCents, rim: c.rim }));
   const pct = pot > 0 ? Math.min(100, Math.max(0, (counted / pot) * 100)) : 0;
 
   function openCamera(playerId: string) {
+    fileFor.current = playerId;
     setCounting(playerId);
     setPhase({ name: "tips", playerId });
   }
 
   async function onFile(file: File | undefined) {
-    if (!file || !phase) return;
-    const playerId = phase.playerId;
-    setPhase({ name: "loading", playerId });
+    const playerId = fileFor.current;
+    if (!file || !playerId) return;
     try {
-      const dataUrl = await downscaleImage(file);
-      const read = await countChipsFromPhoto({
-        apiKey: app.settings.apiKey,
-        proxyUrl: app.settings.photoProxyUrl,
-        dataUrl,
-        chips: chips.map((c) => ({ id: c.id, name: c.name, label: c.label, valueCents: c.valueCents, rim: c.rim })),
-      });
-      setPhase({ name: "review", playerId, counts: read.counts, notes: read.notes });
-    } catch (err) {
-      const message =
-        err instanceof VisionError
-          ? err.message
-          : "Couldn't read that photo. Try again, or enter the counts by hand.";
-      setPhase({ name: "error", playerId, message });
+      const dataUrl = await downscaleImage(file, 1280, 0.8);
+      setPlayerPhoto(playerId, dataUrl);
+      setPhase({ name: "saved", playerId });
+    } catch {
+      setPhase({ name: "error", playerId, message: "Couldn't read that photo. Try again, or enter the counts by hand." });
     } finally {
       if (fileRef.current) fileRef.current.value = "";
     }
+  }
+
+  async function countIds(ids: string[]) {
+    if (!resolveCountEndpoint(effectivePhotoProxy(app.settings.photoProxyUrl))) {
+      setPhase({ name: "error", playerId: ids[0] ?? "", message: MISSING_PROXY_MESSAGE });
+      return;
+    }
+    if (!app.settings.apiKey.trim()) {
+      setPhase({ name: "error", playerId: ids[0] ?? "", message: "Add your xAI API key in Settings. It stays on this phone." });
+      return;
+    }
+    leftApp.current = false;
+    const onHide = () => {
+      if (document.visibilityState === "hidden") leftApp.current = true;
+    };
+    document.addEventListener("visibilitychange", onHide);
+    const progress: Record<string, Progress> = Object.fromEntries(ids.map((id) => [id, "pending"]));
+    const reads: Record<string, ChipCountRead> = {};
+    const failures: Record<string, string> = {};
+    setPhase({ name: "loading", ids, progress: { ...progress } });
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < ids.length) {
+        const id = ids[cursor++];
+        progress[id] = "counting";
+        setPhase({ name: "loading", ids, progress: { ...progress } });
+        try {
+          const dataUrl = photos[id];
+          if (!dataUrl) throw new Error("missing photo");
+          reads[id] = await countChipsFromPhoto({
+            apiKey: app.settings.apiKey,
+            proxyUrl: app.settings.photoProxyUrl,
+            model: resolveVisionModel(app.settings.visionModel),
+            dataUrl,
+            chips: visionChips,
+          });
+          progress[id] = "done";
+        } catch (err) {
+          progress[id] = "error";
+          failures[id] =
+            leftApp.current
+              ? "Counting stopped because the app was in the background. Stay on this screen and try again."
+              : err instanceof VisionError
+                ? err.message
+                : "Couldn't count that photo. Try again.";
+        }
+        setPhase({ name: "loading", ids, progress: { ...progress } });
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: Math.min(3, ids.length) }, () => worker()));
+    } finally {
+      document.removeEventListener("visibilitychange", onHide);
+    }
+    const ok = ids.filter((id) => reads[id]);
+    if (!ok.length) {
+      setPhase({ name: "error", playerId: ids[0] ?? "", message: Object.values(failures)[0] ?? "Couldn't count those photos." });
+      return;
+    }
+    setPhase({
+      name: "review",
+      ids: ok,
+      index: 0,
+      reads,
+      drafts: Object.fromEntries(ok.map((id) => [id, { ...reads[id].counts }])),
+    });
   }
 
   const playerName = (id: string) => game.players.find((p) => p.id === id)?.name ?? "Player";
@@ -113,7 +196,7 @@ export function CountScreen() {
       {done.length > 0 && (
         <div className="card" style={{ marginTop: 10 }}>
           {done.map((p) => (
-            <PlayerLine key={p.id} player={p} chips={chips} onOpen={() => setCounting(p.id)} onCamera={() => openCamera(p.id)} done />
+            <PlayerLine key={p.id} player={p} chips={chips} photo={photos[p.id]} onOpen={() => setCounting(p.id)} onCamera={() => openCamera(p.id)} onRemove={() => setPlayerPhoto(p.id, null)} done />
           ))}
         </div>
       )}
@@ -127,9 +210,15 @@ export function CountScreen() {
                 {active.name} <span className="t2" style={{ display: "inline", fontWeight: 500 }}>· counting…</span>
               </div>
             </div>
-            <button type="button" className="cam" aria-label={`Photograph ${active.name}'s chips`} onClick={() => openCamera(active.id)}>
-              <IconCamera />
-            </button>
+            {photos[active.id] ? (
+              <button type="button" className="cam" aria-label={`Retake ${active.name}'s photo`} onClick={() => openCamera(active.id)}>
+                <img className="thumb" src={photos[active.id]} alt="" />
+              </button>
+            ) : (
+              <button type="button" className="cam" aria-label={`Photograph ${active.name}'s chips`} onClick={() => openCamera(active.id)}>
+                <IconCamera />
+              </button>
+            )}
             <div className="money" style={{ color: balanced ? "var(--acc)" : "var(--amber)", fontWeight: 800, fontSize: 19 }} data-testid={`total-${active.name}`}>
               {formatMoney(playerStackCents(active, chips))}
             </div>
@@ -178,8 +267,20 @@ export function CountScreen() {
       {waiting.length > 0 && (
         <div className="card" style={{ marginTop: 10 }}>
           {waiting.map((p) => (
-            <PlayerLine key={p.id} player={p} chips={chips} onOpen={() => setCounting(p.id)} onCamera={() => openCamera(p.id)} />
+            <PlayerLine key={p.id} player={p} chips={chips} photo={photos[p.id]} onOpen={() => setCounting(p.id)} onCamera={() => openCamera(p.id)} onRemove={() => setPlayerPhoto(p.id, null)} />
           ))}
+        </div>
+      )}
+
+      {Object.keys(photos).length > 0 && (
+        <div className="dock">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void countIds(game.players.map((p) => p.id).filter((id) => photos[id]))}
+          >
+            Count all photos ({Object.keys(photos).length})
+          </button>
         </div>
       )}
 
@@ -194,7 +295,10 @@ export function CountScreen() {
       />
 
       {phase && (
-        <Sheet title={`Count ${playerName(phase.playerId)}`} onClose={() => phase.name !== "loading" && setPhase(null)}>
+        <Sheet
+          title={phase.name === "review" ? `Check ${playerName(phase.ids[phase.index])}` : phase.name === "loading" ? "Counting chips" : `Photo · ${playerName("playerId" in phase ? phase.playerId : "")}`}
+          onClose={() => phase.name !== "loading" && setPhase(null)}
+        >
           {phase.name === "tips" && (
             <>
               <ul className="tips">
@@ -203,29 +307,7 @@ export function CountScreen() {
                 ))}
               </ul>
               <div className="sheet-actions">
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    if (!resolveCountEndpoint(effectivePhotoProxy(app.settings.photoProxyUrl))) {
-                      setPhase({
-                        name: "error",
-                        playerId: phase.playerId,
-                        message: MISSING_PROXY_MESSAGE,
-                      });
-                      return;
-                    }
-                    if (!app.settings.apiKey.trim()) {
-                      setPhase({
-                        name: "error",
-                        playerId: phase.playerId,
-                        message: "Add your xAI API key in Settings. It stays on this phone.",
-                      });
-                      return;
-                    }
-                    fileRef.current?.click();
-                  }}
-                >
+                <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
                   Take photo
                 </button>
                 <button type="button" className="btn sec2" onClick={() => setPhase(null)}>
@@ -234,29 +316,53 @@ export function CountScreen() {
               </div>
             </>
           )}
-          {phase.name === "loading" && <p className="note">Counting chips…</p>}
+          {phase.name === "saved" && (
+            <>
+              <img src={photos[phase.playerId]} alt="" style={{ width: "100%", borderRadius: 12, maxHeight: 220, objectFit: "cover" }} />
+              <p className="note">Saved on {playerName(phase.playerId)}. Count this stack now, or photograph the others and count them together.</p>
+              <div className="sheet-actions">
+                <button type="button" className="btn" onClick={() => void countIds([phase.playerId])}>
+                  Count this photo
+                </button>
+                <button type="button" className="btn sec2" onClick={() => openCamera(phase.playerId)}>
+                  Retake
+                </button>
+                <button
+                  type="button"
+                  className="btn sec2"
+                  onClick={() => {
+                    setPlayerPhoto(phase.playerId, null);
+                    setPhase(null);
+                  }}
+                >
+                  Remove photo
+                </button>
+              </div>
+            </>
+          )}
+          {phase.name === "loading" && (
+            <div className="count-wait">
+              <div className="spinner" aria-hidden />
+              <p style={{ fontWeight: 700 }}>Counting chips in the photo…</p>
+              <p className="note">Stay in the app. Don't switch away or lock the phone, or the count can fail.</p>
+              {phase.ids.map((id) => (
+                <div key={id} className="handoff">
+                  <span>{playerName(id)}</span>
+                  <b>{phase.progress[id]}</b>
+                </div>
+              ))}
+            </div>
+          )}
           {phase.name === "error" && (
             <>
               <p className="note">{phase.message}</p>
-              <ul className="tips">
-                {PHOTO_TIPS.map((tip) => (
-                  <li key={tip}>{tip}</li>
-                ))}
-              </ul>
               <div className="sheet-actions">
                 {(!app.settings.apiKey.trim() || !resolveCountEndpoint(effectivePhotoProxy(app.settings.photoProxyUrl))) && (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      setPhase(null);
-                      openSettings();
-                    }}
-                  >
+                  <button type="button" className="btn" onClick={() => { setPhase(null); openSettings(); }}>
                     Open Settings
                   </button>
                 )}
-                <button type="button" className="btn sec2" onClick={() => setPhase({ name: "tips", playerId: phase.playerId })}>
+                <button type="button" className="btn sec2" onClick={() => photos[phase.playerId] ? void countIds([phase.playerId]) : setPhase({ name: "tips", playerId: phase.playerId })}>
                   Try again
                 </button>
               </div>
@@ -264,14 +370,25 @@ export function CountScreen() {
           )}
           {phase.name === "review" && (
             <Review
+              name={playerName(phase.ids[phase.index])}
+              place={`${phase.index + 1} of ${phase.ids.length}`}
               chips={chips}
-              counts={phase.counts}
-              notes={phase.notes}
-              onRetake={() => setPhase({ name: "tips", playerId: phase.playerId })}
-              onUse={(counts) => {
-                applyPhotoCounts(phase.playerId, counts);
-                setPhase(null);
-              }}
+              read={phase.reads[phase.ids[phase.index]]}
+              counts={phase.drafts[phase.ids[phase.index]]}
+              onChange={(counts) =>
+                setPhase({ ...phase, drafts: { ...phase.drafts, [phase.ids[phase.index]]: counts } })
+              }
+              onRetake={() => openCamera(phase.ids[phase.index])}
+              onPrev={phase.index > 0 ? () => setPhase({ ...phase, index: phase.index - 1 }) : undefined}
+              onNext={
+                phase.index < phase.ids.length - 1
+                  ? () => setPhase({ ...phase, index: phase.index + 1 })
+                  : () => {
+                      for (const id of phase.ids) applyPhotoCounts(id, phase.drafts[id]);
+                      setPhase(null);
+                    }
+              }
+              nextLabel={phase.index < phase.ids.length - 1 ? "Next player" : "Use these counts"}
             />
           )}
         </Sheet>
@@ -283,15 +400,19 @@ export function CountScreen() {
 function PlayerLine({
   player,
   chips,
+  photo,
   done,
   onOpen,
   onCamera,
+  onRemove,
 }: {
   player: GamePlayer;
   chips: SnapChip[];
+  photo?: string;
   done?: boolean;
   onOpen: () => void;
   onCamera: () => void;
+  onRemove: () => void;
 }) {
   return (
     <div className="row" style={{ minHeight: 44 }}>
@@ -301,6 +422,11 @@ function PlayerLine({
           {player.name}
         </div>
       </button>
+      {photo ? (
+        <button type="button" aria-label={`Remove ${player.name}'s photo`} onClick={onRemove}>
+          <img className="thumb" src={photo} alt="" />
+        </button>
+      ) : null}
       <button type="button" className="cam" aria-label={`Photograph ${player.name}'s chips`} onClick={onCamera}>
         <IconCamera />
       </button>
@@ -321,38 +447,67 @@ function PlayerLine({
 }
 
 function Review({
+  name,
+  place,
   chips,
+  read,
   counts,
-  notes,
-  onUse,
+  onChange,
   onRetake,
+  onPrev,
+  onNext,
+  nextLabel,
 }: {
+  name: string;
+  place: string;
   chips: SnapChip[];
+  read: ChipCountRead;
   counts: Record<string, number>;
-  notes: string;
-  onUse: (counts: Record<string, number>) => void;
+  onChange: (counts: Record<string, number>) => void;
   onRetake: () => void;
+  onPrev?: () => void;
+  onNext: () => void;
+  nextLabel: string;
 }) {
-  const [draft, setDraft] = useState(counts);
+  const stacksFor = (id: string): StackNote[] => read.stacks.filter((s) => s.id === id);
   return (
     <>
-      <p className="note">{notes || "Check every color. Nothing is filled in until you use these counts."}</p>
+      <p className="note">
+        {name} · {place}
+        {read.usage?.cents != null ? ` · ${formatPhotoCost(read.usage.cents)}` : ""}
+        {read.confidence != null ? ` · confidence ${Math.round(read.confidence * 100)}%` : ""}
+      </p>
+      {read.notes ? <p className="note">{read.notes}</p> : <p className="note">Check each stack. Plus and minus fix a wrong edge count.</p>}
       {chips.map((c) => (
-        <div className="handoff" key={c.id}>
-          <span>{c.name}</span>
-          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <StepButton sign="−" label={`Fewer ${c.name}`} onClick={() => setDraft({ ...draft, [c.id]: Math.max(0, (draft[c.id] ?? 0) - 1) })} />
-            <b className="money" style={{ width: 28, textAlign: "center" }}>
-              {draft[c.id] ?? 0}
-            </b>
-            <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => setDraft({ ...draft, [c.id]: (draft[c.id] ?? 0) + 1 })} />
-          </span>
+        <div key={c.id} style={{ padding: "6px 0" }}>
+          <div className="handoff">
+            <span>
+              {c.name} <span className="t2">{formatMoney(c.valueCents)}</span>
+            </span>
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <StepButton sign="−" label={`Fewer ${c.name}`} onClick={() => onChange({ ...counts, [c.id]: Math.max(0, (counts[c.id] ?? 0) - 1) })} />
+              <b className="money" style={{ width: 28, textAlign: "center" }}>
+                {counts[c.id] ?? 0}
+              </b>
+              <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => onChange({ ...counts, [c.id]: (counts[c.id] ?? 0) + 1 })} />
+            </span>
+          </div>
+          {stacksFor(c.id).map((s, i) => (
+            <div key={i} className="t2" style={{ marginLeft: 4 }}>
+              Edges seen: {s.edges ?? s.count}
+            </div>
+          ))}
         </div>
       ))}
       <div className="sheet-actions">
-        <button type="button" className="btn" onClick={() => onUse(draft)}>
-          Use these counts
+        <button type="button" className="btn" onClick={onNext}>
+          {nextLabel}
         </button>
+        {onPrev && (
+          <button type="button" className="btn sec2" onClick={onPrev}>
+            Previous player
+          </button>
+        )}
         <button type="button" className="btn sec2" onClick={onRetake}>
           Retake
         </button>
