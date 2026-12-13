@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { capitalizeName } from "../lib/names";
 import { addPlayer, cancelSetup, dealChips, isHost, removePlayer, renamePlayer, setBlind, setBuyIn, togglePaid, useApp } from "../store";
 import { Avatar, MoneyField, Nav, selectAllOnFocus, scrollWindowToTop, StepButton, Stepper, Toggle } from "../ui";
 
@@ -57,7 +58,7 @@ export function SetupScreen() {
                     className="name-field"
                     spellCheck={false}
                     autoCorrect="off"
-                    autoCapitalize="off"
+                    autoCapitalize="words"
                     aria-label={`Rename ${p.name}`}
                     defaultValue={p.name}
                     autoFocus
@@ -94,7 +95,9 @@ export function SetupScreen() {
           }}
         >
           <div className="plus-dashed" aria-hidden>
-            +
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+              <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
           </div>
           <input
             ref={inputRef}
@@ -103,7 +106,7 @@ export function SetupScreen() {
             aria-label="Add player name"
             spellCheck={false}
             autoCorrect="off"
-            autoCapitalize="off"
+            autoCapitalize="words"
             onFocus={(e) => selectAllOnFocus(e.currentTarget)}
             onBlur={() => scrollWindowToTop()}
             value={draft}
@@ -121,8 +124,8 @@ export function SetupScreen() {
           <div className="sec">Regulars</div>
           <div className="regulars">
             {regulars.map((r) => (
-              <button key={r.id} type="button" onClick={() => addPlayer(r.name)}>
-                + {r.name}
+              <button key={r.id} type="button" onClick={() => addPlayer(capitalizeName(r.name))}>
+                + {capitalizeName(r.name)}
               </button>
             ))}
           </div>

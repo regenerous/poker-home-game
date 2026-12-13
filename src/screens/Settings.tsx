@@ -1,12 +1,13 @@
 import { useRef, useState } from "react";
+import { categoriesOf, defaultChoices, type ImportChoices, type ImportMode, type ParsedBackup } from "../lib/backup";
 import { APP_VERSION, toggleDebug } from "../debug";
-import { closeSettings, eraseAll, exportBackup, importBackup, setHostName, useApp } from "../store";
-import { Nav, PlainInput, Sheet } from "../ui";
+import { closeSettings, commitImport, eraseAll, exportBackup, readBackup, setHostName, showFlash, useApp } from "../store";
+import { Check, Nav, PlainInput, Sheet } from "../ui";
 
 export function SettingsScreen() {
   const app = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ backup: ParsedBackup; choices: ImportChoices } | null>(null);
   const [erase, setErase] = useState(false);
   const [taps, setTaps] = useState(0);
 
@@ -61,30 +62,29 @@ export function SettingsScreen() {
           e.target.value = "";
           if (!file) return;
           const reader = new FileReader();
-          reader.onload = () => setPending(String(reader.result ?? ""));
+          reader.onload = () => {
+            const parsed = readBackup(String(reader.result ?? ""));
+            if (!parsed.ok) {
+              showFlash(parsed.message);
+              return;
+            }
+            setPending({ backup: parsed.backup, choices: defaultChoices(parsed.categories) });
+          };
           reader.readAsText(file);
         }}
       />
 
       {pending !== null && (
-        <Sheet title="Replace what's on this phone?" onClose={() => setPending(null)}>
-          <p className="note">Games, the roster, and chip sets are replaced.</p>
-          <div className="sheet-actions">
-            <button type="button" className="btn sec2" onClick={() => setPending(null)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                importBackup(pending);
-                setPending(null);
-              }}
-            >
-              Import
-            </button>
-          </div>
-        </Sheet>
+        <ImportSheet
+          backup={pending.backup}
+          choices={pending.choices}
+          onChange={(choices) => setPending({ ...pending, choices })}
+          onClose={() => setPending(null)}
+          onImport={() => {
+            commitImport(pending.backup, pending.choices);
+            setPending(null);
+          }}
+        />
       )}
 
       <button
@@ -125,5 +125,68 @@ export function SettingsScreen() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+function ImportSheet({
+  backup,
+  choices,
+  onChange,
+  onClose,
+  onImport,
+}: {
+  backup: ParsedBackup;
+  choices: ImportChoices;
+  onChange: (choices: ImportChoices) => void;
+  onClose: () => void;
+  onImport: () => void;
+}) {
+  const categories = categoriesOf(backup);
+  const anyOn = categories.some((category) => category.available && choices[category.id].on);
+  return (
+    <Sheet title="Import backup" onClose={onClose}>
+      <p className="note">Merge keeps what's on this phone and adds the file, matching by id. Replace uses only the file for that part.</p>
+      {categories.map((category) => {
+        const choice = choices[category.id];
+        return (
+          <div key={category.id} style={{ padding: "8px 0", opacity: category.available ? 1 : 0.45 }}>
+            <button
+              type="button"
+              className="row"
+              role="checkbox"
+              aria-checked={category.available && choice.on}
+              disabled={!category.available}
+              onClick={() => onChange({ ...choices, [category.id]: { ...choice, on: !choice.on } })}
+              style={{ width: "100%", minHeight: 44, textAlign: "left" }}
+            >
+              <span className="circle" aria-hidden style={choice.on && category.available ? { borderColor: "transparent" } : undefined}>
+                {choice.on && category.available && <Check size={28} />}
+              </span>
+              <span className="grow">
+                <span className="t1" style={{ display: "block" }}>{category.label}</span>
+                <span className="t2">{category.detail}</span>
+              </span>
+            </button>
+            {category.available && choice.on && (
+              <div className="seg sm" style={{ margin: "4px 0 0 40px" }}>
+                {(["merge", "replace"] as ImportMode[]).map((mode) => (
+                  <button key={mode} type="button" className={choice.mode === mode ? "on" : ""} onClick={() => onChange({ ...choices, [category.id]: { ...choice, mode } })}>
+                    {mode === "merge" ? "Merge" : "Replace"}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <div className="sheet-actions">
+        <button type="button" className="btn sec2" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="btn" data-testid="confirm-import" disabled={!anyOn} onClick={onImport}>
+          Import
+        </button>
+      </div>
+    </Sheet>
   );
 }

@@ -3,10 +3,11 @@ import { hiddenCountChips, planRebuy, playerInCents, playerStackCents, visibleCo
 import { cashOutLine } from "../lib/leaderboard";
 import { formatMoney } from "../lib/money";
 import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
+import { capitalizeName } from "../lib/names";
 import { cashOutPlayer, hideColor, joinPlayer, revealColor, useApp } from "../store";
 import { AddColor } from "./Count";
 import type { GamePlayer, SnapChip } from "../types";
-import { ChipFace, MoneyField, PlainInput, Sheet, StepButton, Toggle } from "../ui";
+import { ChipFace, EditableCount, MoneyField, PlainInput, Sheet, StepButton, Toggle } from "../ui";
 
 export function JoinSheet({ onClose }: { onClose: () => void }) {
   const app = useApp();
@@ -22,13 +23,13 @@ export function JoinSheet({ onClose }: { onClose: () => void }) {
     <Sheet title="Seat a new player" onClose={onClose}>
       <label className="field">
         Name
-        <PlainInput className="plain-field" aria-label="New player name" value={name} placeholder="Name" onChange={(e) => setName(e.target.value)} />
+        <PlainInput className="plain-field" aria-label="New player name" autoCapitalize="words" value={name} placeholder="Name" onChange={(e) => setName(e.target.value)} />
       </label>
       {regulars.length > 0 && (
         <div className="regulars" style={{ marginBottom: 12 }}>
           {regulars.map((r) => (
-            <button key={r.id} type="button" onClick={() => setName(r.name)}>
-              + {r.name}
+            <button key={r.id} type="button" onClick={() => setName(capitalizeName(r.name))}>
+              + {capitalizeName(r.name)}
             </button>
           ))}
         </div>
@@ -140,7 +141,7 @@ export function CashOutSheet({ player, onClose }: { player: GamePlayer; onClose:
                       </button>
                     )}
                     <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => setCounts({ ...counts, [c.id]: Math.max(0, n - 1) })} />
-                    <div className="stack-count" style={{ width: 32 }}>{n}</div>
+                    <EditableCount id={`cash-${c.id}`} name={c.name} count={n} onCommit={(next) => setCounts({ ...counts, [c.id]: next })} />
                     <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => setCounts({ ...counts, [c.id]: n + 1 })} />
                   </div>
                 );

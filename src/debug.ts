@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export const APP_VERSION = "1.2.1";
+export const APP_VERSION = "1.3.0";
 
 export function buildHash(): string {
   const node = document.querySelector("script[src*='assets/index-'], link[href*='assets/index-']");

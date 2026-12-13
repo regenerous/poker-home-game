@@ -11,12 +11,13 @@ import {
   revealColor,
   setCountMode,
   setCounting,
+  setChipCount,
   setChipWeight,
   setPlayerTotal,
   useApp,
 } from "../store";
 import type { GamePlayer, SnapChip } from "../types";
-import { Avatar, Check, ChipFace, MoneyField, Nav, PlainInput, StepButton, Stepper } from "../ui";
+import { Avatar, Check, ChipFace, EditableCount, MoneyField, Nav, PlainInput, StepButton, Stepper } from "../ui";
 
 export function CountScreen() {
   const app = useApp();
@@ -149,9 +150,7 @@ export function CountScreen() {
                         </button>
                       )}
                       <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => bumpChip(active.id, c.id, -1)} />
-                      <div className="money" style={{ width: 28, textAlign: "center", fontSize: 18, fontWeight: 800 }}>
-                        {n}
-                      </div>
+                      <EditableCount id={c.id} name={c.name} count={n} onCommit={(next) => setChipCount(active.id, c.id, next)} />
                       <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => bumpChip(active.id, c.id, 1)} />
                     </div>
                   </div>

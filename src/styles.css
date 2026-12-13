@@ -479,6 +479,10 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
   font-weight: 600;
   line-height: 44px;
   font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
 }
 .stack-count-input {
   border: 1px solid var(--acc);
@@ -714,11 +718,17 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
   .app { visibility: hidden; }
 }
 .plus-dashed {
-  width: 36px; height: 36px; border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
   border: 1.5px dashed #4c6358;
-  display: flex; align-items: center; justify-content: center;
-  color: var(--acc); font-size: 24px; line-height: 1; flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--acc);
+  flex: none;
 }
+.plus-dashed svg { display: block; }
 .add-label { color: var(--acc); font-weight: 700; padding: 8px 0 8px 8px; }
 .version {
   display: block;

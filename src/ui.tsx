@@ -1,5 +1,6 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { parseChipCount } from "./lib/count";
 import { formatMoney, parseDollarsToCents } from "./lib/money";
 
 /** iOS Safari ignores select() during focus. Set the range again on the next turn. */
@@ -38,6 +39,67 @@ export function PlainInput({ onFocus, onBlur, ...props }: FieldAttrs) {
       onBlur={(e) => {
         onBlur?.(e);
         scrollWindowToTop();
+      }}
+    />
+  );
+}
+
+export function EditableCount({
+  id,
+  name,
+  count,
+  max = 500,
+  onCommit,
+}: {
+  id: string;
+  name: string;
+  count: number;
+  max?: number;
+  onCommit: (next: number) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(count));
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        className="stack-count"
+        data-testid={`count-${id}`}
+        aria-label={`Edit ${name} count`}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          setDraft(String(count));
+          setEditing(true);
+        }}
+      >
+        {count}
+      </button>
+    );
+  }
+  return (
+    <PlainInput
+      className="stack-count stack-count-input"
+      data-testid={`count-${id}`}
+      aria-label={`Edit ${name} count`}
+      inputMode="numeric"
+      pattern="[0-9]*"
+      enterKeyHint="done"
+      autoFocus
+      value={draft}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onChange={(event) => {
+        const next = event.target.value.replace(/[^\d]/g, "");
+        setDraft(next);
+        if (/^\d+$/.test(next)) onCommit(parseChipCount(next, count, max));
+      }}
+      onBlur={() => {
+        onCommit(parseChipCount(draft, count, max));
+        setEditing(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
       }}
     />
   );

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
+import { applyImport, describeBackup, type ImportChoices, type ParsedBackup } from "./lib/backup";
 import { activeChips, dollarsForTotalMode, isCashedOut, planRebuy, savedPlayers, stackInputKey } from "./lib/game";
+import { capitalizeName } from "./lib/names";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
 import type { DB, Game, GameFamily, GamePlayer, RosterFamily, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
@@ -130,7 +132,7 @@ export function setBlind(which: "sb" | "bb", cents: number) {
 }
 
 export function addPlayer(name: string) {
-  const trimmed = name.trim().replace(/\s+/g, " ");
+  const trimmed = capitalizeName(name);
   if (!trimmed) return;
   if (trimmed.length > 24) {
     showFlash("Keep names to 24 characters");
@@ -158,7 +160,7 @@ export function removePlayer(id: string) {
 }
 
 export function renamePlayer(id: string, name: string) {
-  const trimmed = name.trim().replace(/\s+/g, " ");
+  const trimmed = capitalizeName(name);
   if (!trimmed || trimmed.length > 24) return;
   const clash = state.game.players.some((p) => p.id !== id && p.name.toLowerCase() === trimmed.toLowerCase());
   if (clash) {
@@ -310,7 +312,7 @@ export function rebuy(playerId: string, cents: number, chips: Record<string, num
 
 export function joinPlayer(name: string, paidCash: boolean): boolean {
   if (state.game.step !== "live") return false;
-  const trimmed = name.trim().replace(/\s+/g, " ");
+  const trimmed = capitalizeName(name);
   if (!trimmed) return false;
   if (trimmed.length > 24) {
     showFlash("Keep names to 24 characters");
@@ -630,49 +632,14 @@ export function exportBackup(): string {
   return JSON.stringify(payload, null, 2);
 }
 
-export function importBackup(raw: string): boolean {
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    showFlash("That file isn't a Home Game backup");
-    return false;
-  }
-  if (!data || typeof data !== "object") {
-    showFlash("That file isn't a Home Game backup");
-    return false;
-  }
-  const obj = data as Partial<DB> & { hostName?: string; apiKey?: string; photoProxyUrl?: string; visionModel?: string; photos?: unknown };
-  delete obj.apiKey;
-  delete obj.photoProxyUrl;
-  delete obj.visionModel;
-  delete obj.photos;
-  if (obj.version !== 1 || !Array.isArray(obj.sets) || !Array.isArray(obj.history)) {
-    showFlash("That backup is from a different version");
-    return false;
-  }
-  const sets = obj.sets.filter(isChipSet);
-  if (!sets.length) {
-    showFlash("The backup has no chip set");
-    return false;
-  }
-  const history = obj.history.filter(isSavedGame);
-  const roster = Array.isArray(obj.roster) ? obj.roster.filter(isRoster) : [];
-  const rosterFamilies = Array.isArray(obj.rosterFamilies) ? obj.rosterFamilies.filter(isRosterFamily) : [];
-  const hostName = typeof obj.hostName === "string" && obj.hostName.trim() ? obj.hostName.trim().slice(0, 24) : state.settings.hostName;
-  const activeSetId = sets.some((s) => s.id === obj.activeSetId) ? (obj.activeSetId as string) : sets[0].id;
-  const game = isGame(obj.game) ? obj.game : newGame(hostName);
-  patch({
-    version: 1,
-    settings: { hostName },
-    roster,
-    rosterFamilies,
-    sets,
-    activeSetId,
-    history,
-    game,
-  });
-  showFlash("Backup restored");
+export function readBackup(raw: string) {
+  return describeBackup(raw);
+}
+
+export function commitImport(backup: ParsedBackup, choices: ImportChoices): boolean {
+  const { db, summary } = applyImport(state, backup, choices);
+  patch(db);
+  showFlash(summary);
   return true;
 }
 
@@ -846,12 +813,6 @@ function migrateRebuys(game: Game): Game {
   };
 }
 
-function isChipSet(value: unknown): value is ChipSet {
-  if (!value || typeof value !== "object") return false;
-  const set = value as ChipSet;
-  return typeof set.id === "string" && typeof set.name === "string" && (set.unit === "cents" || set.unit === "dollars") && Array.isArray(set.chips);
-}
-
 function suggestFamilies(saved: RosterFamily[], players: GamePlayer[]): GameFamily[] {
   return saved.flatMap((family) => {
     const memberIds = players
@@ -885,24 +846,6 @@ function isRosterFamily(value: unknown): value is RosterFamily {
   if (!value || typeof value !== "object") return false;
   const family = value as RosterFamily;
   return typeof family.id === "string" && typeof family.name === "string" && Array.isArray(family.memberNames) && family.memberNames.every((name) => typeof name === "string");
-}
-
-function isRoster(value: unknown): value is RosterPlayer {
-  if (!value || typeof value !== "object") return false;
-  const p = value as RosterPlayer;
-  return typeof p.id === "string" && typeof p.name === "string" && typeof p.color === "string" && typeof p.paidCash === "boolean";
-}
-
-function isSavedGame(value: unknown): value is SavedGame {
-  if (!value || typeof value !== "object") return false;
-  const g = value as SavedGame;
-  return typeof g.id === "string" && typeof g.savedAt === "string" && Array.isArray(g.players);
-}
-
-function isGame(value: unknown): value is Game {
-  if (!value || typeof value !== "object") return false;
-  const g = value as Game;
-  return typeof g.id === "string" && typeof g.step === "string" && Array.isArray(g.players) && typeof g.buyInCents === "number";
 }
 
 export function isHost(name: string, settings: Settings): boolean {
