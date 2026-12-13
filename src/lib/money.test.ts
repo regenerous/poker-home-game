@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, formatSigned, parseDollarsToCents } from "./money";
+import { buyInBigBlinds, formatMoney, formatSigned, parseDollarsToCents, smallBlindOfBigBlind } from "./money";
 
 describe("money", () => {
   it("formats cents without floating point", () => {
@@ -26,6 +26,22 @@ describe("money", () => {
     expect(parseDollarsToCents("20.555")).toBeNull();
     expect(parseDollarsToCents("")).toBeNull();
     expect(parseDollarsToCents("abc")).toBeNull();
+    expect(parseDollarsToCents(".1")).toBe(10);
+    expect(parseDollarsToCents(".05")).toBe(5);
+    expect(parseDollarsToCents("1.")).toBe(100);
+    expect(parseDollarsToCents("5")).toBe(500);
+    expect(parseDollarsToCents("$1,250.50")).toBe(125050);
+    expect(parseDollarsToCents("1,000")).toBe(100000);
+  });
+
+  it("describes a buy-in and the blinds in big blinds", () => {
+    expect(buyInBigBlinds(1000, 10)).toBe("= 100 big blinds");
+    expect(buyInBigBlinds(1000, 15)).toBe("= 66.7 big blinds");
+    expect(buyInBigBlinds(10, 10)).toBe("= 1 big blind");
+    expect(buyInBigBlinds(1000, 0)).toBeNull();
+    expect(smallBlindOfBigBlind(5, 10)).toBe("Small blind is ½ BB, big blind is 1 BB");
+    expect(smallBlindOfBigBlind(10, 25)).toBe("Small blind is ⅖ BB, big blind is 1 BB");
+    expect(smallBlindOfBigBlind(5, 0)).toBeNull();
   });
 
   it("keeps the classic float trap in cents", () => {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cashedOutCents, cashCollectedCents, isCashedOut, planRebuy, playerInCents, potCents, tableTargetCents } from "../lib/game";
-import { formatMoney } from "../lib/money";
+import { buyInBigBlinds, formatMoney, smallBlindOfBigBlind } from "../lib/money";
 import { cancelGame, endGame, rebuy, undoCashOut, undoRebuy, useApp } from "../store";
 import { Avatar, MoneyField, Nav, Sheet, Stepper } from "../ui";
 import { CashOutSheet, JoinSheet, cashedLabel } from "./TableActions";
@@ -35,6 +35,13 @@ export function LiveScreen() {
         }
       />
       <Stepper step={3} />
+      {buyInBigBlinds(game.buyInCents, game.bbCents) && (
+        <p className="bb-note" style={{ margin: "0 2px 10px" }}>
+          {formatMoney(game.buyInCents)} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
+          <br />
+          {smallBlindOfBigBlind(game.sbCents, game.bbCents)}
+        </p>
+      )}
       <div className="card hero">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
@@ -148,6 +155,7 @@ export function LiveScreen() {
           <p className="note">
             {player.name} keeps every chip already in front of them. You are not taking any chips back. Hand over this extra stack, worth {formatMoney(amount)}.
           </p>
+          {buyInBigBlinds(amount, game.bbCents) && <p className="bb-note">{buyInBigBlinds(amount, game.bbCents)}</p>}
           {plan.impossible ? (
             <p className="note">{plan.suggestion}</p>
           ) : plan.short ? (

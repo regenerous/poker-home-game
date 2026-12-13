@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { seatsFromSaved } from "../lib/game";
-import { formatMoney, formatSigned } from "../lib/money";
+import { buyInBigBlinds, formatMoney, formatSigned, smallBlindOfBigBlind } from "../lib/money";
 import { familySubtitle, settleWithFamilies } from "../lib/settle";
 import { averageCents, formatWhen, standings } from "../lib/standings";
 import { Leaderboard } from "./Leaderboard";
@@ -157,6 +157,13 @@ function GameSummary({ game }: { game: SavedGame }) {
   const result = settleWithFamilies(seatsFromSaved(game), game.families ?? []);
   return (
     <>
+      {(buyInBigBlinds(game.buyInCents, game.bbCents) || smallBlindOfBigBlind(game.sbCents, game.bbCents)) && (
+        <p className="bb-note" style={{ marginTop: 12 }}>
+          {formatMoney(game.buyInCents)} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
+          <br />
+          {smallBlindOfBigBlind(game.sbCents, game.bbCents)}
+        </p>
+      )}
       <div style={{ marginTop: 12 }}>
         <Leaderboard
           buyInCents={game.buyInCents}

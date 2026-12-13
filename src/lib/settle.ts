@@ -1,4 +1,4 @@
-import { formatMoney, formatSigned } from "./money";
+import { blindSetupLine, formatMoney, formatSigned } from "./money";
 
 /**
  * Settle a home cash game where some players paid the host up front and
@@ -351,7 +351,7 @@ export function settlementSummary(opts: {
   const lines = [
     "Home Game",
     opts.when ?? "",
-    `Buy-in ${formatMoney(opts.buyInCents)} · Blinds ${formatMoney(opts.sbCents)}/${formatMoney(opts.bbCents)}`,
+    blindSetupLine(opts.buyInCents, opts.sbCents, opts.bbCents),
     "",
   ].filter((l, i) => i !== 1 || l);
   if (!s.payments.length && !s.groups.some((g) => g.even)) lines.push("Everyone broke even.");

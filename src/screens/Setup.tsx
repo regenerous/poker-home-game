@@ -1,7 +1,17 @@
 import { useRef, useState } from "react";
+import { buyInBigBlinds, smallBlindOfBigBlind } from "../lib/money";
 import { capitalizeName } from "../lib/names";
 import { addPlayer, cancelSetup, dealChips, isHost, removePlayer, renamePlayer, setBlind, setBuyIn, togglePaid, useApp } from "../store";
 import { Avatar, MoneyField, Nav, selectAllOnFocus, scrollWindowToTop, StepButton, Stepper, Toggle } from "../ui";
+
+function BlindNote({ text, testId }: { text: string | null; testId: string }) {
+  if (!text) return null;
+  return (
+    <p className="bb-note" data-testid={testId}>
+      {text}
+    </p>
+  );
+}
 
 export function SetupScreen() {
   const app = useApp();
@@ -27,19 +37,21 @@ export function SetupScreen() {
         Game
       </div>
       <div className="card">
-        <div className="row">
+        <div className="row" style={{ flexWrap: "wrap" }}>
           <div className="grow t1">Buy-in</div>
           <MoneyField className="buy-field" cents={game.buyInCents} onChange={setBuyIn} label="Buy-in" min={100} max={200000} />
           <StepButton sign="−" label="Lower buy-in" onClick={() => setBuyIn(game.buyInCents - 500)} />
           <StepButton sign="+" label="Raise buy-in" onClick={() => setBuyIn(game.buyInCents + 500)} />
+          <BlindNote testId="buyin-blinds" text={buyInBigBlinds(game.buyInCents, game.bbCents)} />
         </div>
-        <div className="row">
+        <div className="row" style={{ flexWrap: "wrap" }}>
           <div className="grow t1">Blinds</div>
           <div className="money" style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <MoneyField className="blind-field" cents={game.sbCents} onChange={(c) => setBlind("sb", c)} label="Small blind" max={100000} />
             <span style={{ color: "var(--sub)", fontSize: 20 }}>/</span>
             <MoneyField className="blind-field" cents={game.bbCents} onChange={(c) => setBlind("bb", c)} label="Big blind" max={100000} />
           </div>
+          <BlindNote testId="blind-ratio" text={smallBlindOfBigBlind(game.sbCents, game.bbCents)} />
         </div>
       </div>
 
