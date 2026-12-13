@@ -72,8 +72,8 @@ export function LiveScreen() {
           <div className="row" key={p.id} style={{ minHeight: 62 }}>
             <Avatar name={p.name} color={p.color} size={38} />
             <div className="grow">
-              <div className="t1" style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                {p.name}
+              <div className="player-name">
+                <span className="player-name-text">{p.name}</span>
                 {p.paidCash && <span className="pill cash">CASH</span>}
               </div>
               <div className="t2 money">{inLine(p, game.buyInCents, game.rebuys)}</div>

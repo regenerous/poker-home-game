@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedCents, playerInCents, playerStackCents, planRebuy, potCents, savedPlayers, seatsFromGame } from "./game";
+import { countedCents, dollarsForTotalMode, playerInCents, playerStackCents, planRebuy, potCents, savedPlayers, seatsFromGame } from "./game";
 import { defaultChipSet, valueCents } from "./chips";
 import { standings } from "./standings";
 import type { Game, GamePlayer, SavedGame, SnapChip } from "../types";
@@ -33,6 +33,16 @@ describe("saved finals", () => {
       players: savedPlayers(game, chips),
     };
     expect(standings([saved], "all").reduce((sum, row) => sum + row.netCents, 0)).toBe(0);
+  });
+
+  it("keeps a typed dollar total when the other modes were left blank", () => {
+    const chips = [face("blue", 50, 1000)];
+    const typed = seat("sam", "Sam", { countMode: "chips", totalCents: 5000 });
+    expect(dollarsForTotalMode(typed, chips)).toBe(5000);
+    const counted = seat("sam", "Sam", { countMode: "chips", totalCents: 5000, chipCounts: { blue: 4 } });
+    expect(dollarsForTotalMode(counted, chips)).toBe(200);
+    const weighed = seat("dad", "Dad", { countMode: "weight", totalCents: 5000, chipWeights: { blue: 20_000 } });
+    expect(dollarsForTotalMode(weighed, chips)).toBe(1000);
   });
 
   it("saves the same rounded count the weight screen shows when the scale is a little off", () => {

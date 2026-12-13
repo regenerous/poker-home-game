@@ -42,6 +42,19 @@ export function cashCollectedCents(game: Pick<Game, "players" | "buyInCents" | "
   return game.players.filter((p) => p.paidCash).reduce((s, p) => s + playerInCents(p, game.buyInCents, game.rebuys), 0);
 }
 
+/**
+ * Dollar total to keep when the host switches into By $.
+ * A typed total stays put if the chip and weight fields were never filled in,
+ * so a quick look at another mode does not wipe it.
+ */
+export function dollarsForTotalMode(player: GamePlayer, chips: SnapChip[]): number {
+  const fromMode = playerStackCents(player, chips);
+  const noChips = chips.every((c) => (player.chipCounts?.[c.id] ?? 0) === 0);
+  const noWeight = chips.every((c) => (player.chipWeights?.[c.id] ?? 0) === 0);
+  if (fromMode === 0 && player.totalCents > 0 && noChips && noWeight) return player.totalCents;
+  return fromMode;
+}
+
 export function playerStackCents(player: GamePlayer, chips: SnapChip[]): number {
   if (player.countMode === "total") return Math.max(0, Math.trunc(player.totalCents));
   if (player.countMode === "weight") {

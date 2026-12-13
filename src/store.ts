@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
-import { activeChips, playerStackCents, savedPlayers, stackInputKey } from "./lib/game";
+import { activeChips, dollarsForTotalMode, savedPlayers, stackInputKey } from "./lib/game";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
 import type { DB, Game, GamePlayer, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
@@ -349,7 +349,7 @@ export function setCountMode(id: string, mode: GamePlayer["countMode"]) {
     players: state.game.players.map((p) => {
       if (p.id !== id) return p;
       if (mode === "total" && p.countMode !== "total") {
-        return { ...p, countMode: mode, totalCents: playerStackCents(p, chips), confirmed: false };
+        return { ...p, countMode: mode, totalCents: dollarsForTotalMode(p, chips), confirmed: false };
       }
       return { ...p, countMode: mode, confirmed: false };
     }),
