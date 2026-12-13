@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultChipSet, valueCents } from "./chips";
-import { buildStack, stackValue, type StackChip } from "./stacks";
+import { buildStack, maxPerPlayer, stackValue, type StackChip } from "./stacks";
 
 function homeChips(opts?: { pink?: boolean; unit?: "cents" | "dollars" }): StackChip[] {
   const set = defaultChipSet();
@@ -23,6 +23,15 @@ describe("chip values", () => {
     expect(valueCents(1, "dollars")).toBe(100);
     expect(valueCents(5, "dollars")).toBe(500);
     expect(valueCents(1000, "dollars")).toBe(100_000);
+  });
+});
+
+describe("per-player quantity", () => {
+  it("stops one more chip from taking more than the box holds", () => {
+    expect(maxPerPlayer(100, 5)).toBe(20);
+    expect(maxPerPlayer(50, 6)).toBe(8);
+    expect(maxPerPlayer(50, 0)).toBe(0);
+    expect(maxPerPlayer(0, 5)).toBe(0);
   });
 });
 

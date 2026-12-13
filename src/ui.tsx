@@ -175,7 +175,7 @@ export function ChipFace({ chip, size = 44, dim = false }: { chip: ChipLook; siz
   );
 }
 
-export function Disc({ rim, stripe, width = 42 }: { rim: string; stripe: string; width?: number }) {
+export function Disc({ rim, stripe, width }: { rim: string; stripe: string; width?: number }) {
   return (
     <div
       className="disc"
@@ -190,15 +190,26 @@ export function StepButton({
   tone = "idle",
   label,
   large = false,
+  disabled = false,
 }: {
   sign: "−" | "+";
   onClick: () => void;
   tone?: "idle" | "plus";
   label: string;
   large?: boolean;
+  disabled?: boolean;
 }) {
   return (
-    <button type="button" className={["stepbtn", tone === "plus" ? "plus" : "", large ? "lg" : ""].filter(Boolean).join(" ")} aria-label={label} onClick={() => { tick(); onClick(); }}>
+    <button
+      type="button"
+      className={["stepbtn", tone === "plus" ? "plus" : "", large ? "lg" : ""].filter(Boolean).join(" ")}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => {
+        tick();
+        onClick();
+      }}
+    >
       {sign}
     </button>
   );

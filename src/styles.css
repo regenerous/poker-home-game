@@ -60,11 +60,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--acc); outli
   top: 0;
   left: 0;
   right: 0;
-  bottom: var(--tab);
+  bottom: 0;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  padding: calc(8px + var(--sai-top)) 16px 16px;
+  /* The tab bar overlays this scroller. The padding is exactly the bar, so the
+     last control (Start Game) can sit fully above it in Safari and standalone. */
+  padding: calc(8px + var(--sai-top)) 16px calc(16px + var(--tab));
 }
 .page { min-height: 100%; display: flex; flex-direction: column; }
 .page > * { flex-shrink: 0; }
@@ -271,6 +273,7 @@ h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.4px; line-height: 41p
 
 .chip { flex: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5)); }
 .disc {
+  width: 42px;
   height: 4px; border-radius: 2px; margin-top: 0;
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
@@ -287,7 +290,11 @@ h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.4px; line-height: 41p
 }
 .stepbtn.plus { background: #2d5b45; }
 .stepbtn.sm { width: 44px; height: 44px; font-size: 22px; }
-.stepbtn:disabled { opacity: 0.35; }
+.stepbtn:disabled {
+  opacity: 1;
+  background: #1a2420;
+  color: #8ea59b;
+}
 
 .money-field { font-variant-numeric: tabular-nums; min-width: 0; }
 .buy-field { width: 108px; text-align: right; font-size: 22px; font-weight: 700; padding: 4px 0; }
@@ -373,14 +380,50 @@ h1 { font-size: 34px; font-weight: 700; letter-spacing: -0.4px; line-height: 41p
 .stack-head { text-align: center; margin-bottom: 4px; }
 .stack-amt { font-size: 28px; font-weight: 800; letter-spacing: -0.8px; line-height: 32px; }
 .stack-amt span { font-size: 15px; font-weight: 600; color: var(--sub); }
-.stack-chart { display: flex; justify-content: space-between; align-items: flex-end; gap: 2px; margin-top: 4px; }
-.stack-col { display: flex; flex-direction: column; align-items: center; min-width: 0; flex: 1; }
-.stack-bars { height: 80px; display: flex; align-items: flex-end; justify-content: center; }
-.stack-pile { display: flex; flex-direction: column-reverse; align-items: center; }
-.stack-x { font-weight: 800; font-size: 17px; line-height: 20px; }
-.stack-name { font-size: 11.5px; color: var(--sub); margin-top: 1px; }
-.stack-step { display: flex; gap: 6px; margin-top: 8px; }
-.stepbtn.lg, .stack-step .stepbtn { width: 44px; height: 44px; font-size: 26px; }
+.stack-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.stack-chart::-webkit-scrollbar { display: none; }
+.stack-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1 0 48px;
+  min-width: 48px;
+  max-width: 72px;
+}
+.stack-bars { height: 80px; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.stack-pile { display: flex; flex-direction: column-reverse; align-items: center; width: 100%; max-width: 42px; }
+.stack-pile .disc { width: 100%; }
+.stack-x { font-weight: 700; font-size: 15px; line-height: 20px; }
+.stack-name {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--sub);
+  margin-top: 2px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.stack-line { align-items: center; gap: 8px; min-height: 64px; padding: 8px 12px; }
+.stack-stepper { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: none; }
+.stack-count {
+  min-width: 28px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.stack-meta { font-size: 13px; line-height: 18px; color: var(--sub); margin-top: 2px; }
 .inv-right { text-align: right; }
 .inv-right .t2 { margin-top: 0; }
 .left-good { color: #6fcf9f; }

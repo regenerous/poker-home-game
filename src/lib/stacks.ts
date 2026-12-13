@@ -60,6 +60,12 @@ export function perPlayerCap(owned: number, players: number, reservePerPlayer: n
   return Math.max(0, Math.floor(owned / players) - reservePerPlayer);
 }
 
+/** Hard ceiling: this many per player uses every chip of that color and no more. */
+export function maxPerPlayer(owned: number, players: number): number {
+  if (players <= 0 || owned <= 0) return 0;
+  return Math.floor(owned / players);
+}
+
 type Item = StackChip & { cap: number };
 
 export function buildStack(buyInCents: number, players: number, chips: StackChip[]): StackPlan {

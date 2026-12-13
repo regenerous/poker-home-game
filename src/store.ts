@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
 import { activeChips, playerInCents, stackInputKey } from "./lib/game";
-import { buildStack } from "./lib/stacks";
+import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
 import type { DB, Game, GamePlayer, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
 
@@ -228,7 +228,7 @@ export function tweakStack(chipId: string, delta: number) {
   const set = activeSet(state);
   const chip = set.chips.find((c) => c.id === chipId);
   const stack = { ...(state.game.stack ?? {}) };
-  const cap = chip?.owned ?? 0;
+  const cap = maxPerPlayer(chip?.owned ?? 0, state.game.players.length);
   stack[chipId] = clamp((stack[chipId] ?? 0) + delta, 0, cap);
   patchGame({ ...state.game, stack });
 }

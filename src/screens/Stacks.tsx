@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { valueCents } from "../lib/chips";
 import { formatMoney } from "../lib/money";
-import { buildStack, chipsShort, stackValue, type StackChip } from "../lib/stacks";
+import { buildStack, chipsShort, maxPerPlayer, stackValue, type StackChip } from "../lib/stacks";
 import { activeSet, goToStep, resetStack, setBuyIn, startGame, syncStack, tweakStack, updateChip, useApp } from "../store";
 import { Check, ChipFace, Disc, Nav, StepButton, Stepper } from "../ui";
 
@@ -82,7 +82,7 @@ export function StacksScreen() {
                   : `${formatMoney(Math.abs(app.game.buyInCents - total))} ${total < app.game.buyInCents ? "short" : "over"} of ${formatMoney(app.game.buyInCents)} · small chips first`}
               </div>
             </div>
-            <div className="stack-chart">
+            <div className="stack-chart" data-testid="stack-chart">
               {shown.map((c) => {
                 const n = counts[c.id] ?? 0;
                 const visual = Math.min(n, 18);
@@ -91,7 +91,7 @@ export function StacksScreen() {
                     <div className="stack-bars">
                       <div className="stack-pile">
                         {Array.from({ length: visual }, (_, i) => (
-                          <Disc key={i} rim={c.rim} stripe={c.stripe} width={Math.min(42, Math.floor(300 / Math.max(shown.length, 1)))} />
+                          <Disc key={i} rim={c.rim} stripe={c.stripe} />
                         ))}
                       </div>
                     </div>
@@ -99,10 +99,6 @@ export function StacksScreen() {
                       ×{n}
                     </div>
                     <div className="stack-name">{c.name}</div>
-                    <div className="stack-step">
-                      <StepButton large sign="−" tone="idle" label={`Fewer ${c.name}`} onClick={() => tweakStack(c.id, -1)} />
-                      <StepButton large sign="+" tone="plus" label={`More ${c.name}`} onClick={() => tweakStack(c.id, 1)} />
-                    </div>
                   </div>
                 );
               })}
@@ -136,30 +132,34 @@ export function StacksScreen() {
           )}
 
           <div className="card">
-            {shown
-              .filter((c) => (counts[c.id] ?? 0) > 0)
+            {[...chips]
+              .sort((a, b) => a.valueCents - b.valueCents || a.name.localeCompare(b.name))
               .map((c) => {
                 const n = counts[c.id] ?? 0;
                 const used = n * players;
                 const left = c.owned - used;
+                const cap = maxPerPlayer(c.owned, players);
                 return (
-                  <div className="row" key={c.id} style={{ minHeight: 48, padding: "6px 14px" }}>
+                  <div className="row stack-line" key={c.id}>
                     <ChipFace chip={{ ...c, label: c.label }} size={30} />
                     <div className="grow">
-                      <div style={{ fontSize: 15, fontWeight: 600 }}>
+                      <div className="t1">
                         {c.name} <span style={{ color: "var(--sub)", fontWeight: 500 }}>{formatMoney(c.valueCents)}</span>
                       </div>
-                      <div className="t2" style={{ fontSize: 12, marginTop: 0 }}>
+                      <div className="stack-meta">
                         {n} each = {formatMoney(n * c.valueCents)}
                       </div>
-                    </div>
-                    <div className="inv-right">
-                      <div className="money" style={{ fontSize: 14, fontWeight: 700 }}>
+                      <div className={left < 0 ? "stack-meta left-bad" : "stack-meta"}>
                         {used} of {c.owned}
+                        {left >= 0 ? ` · ${left} left` : ` · need ${-left} more`}
                       </div>
-                      <div className={left < 0 ? "t2 left-bad" : "t2 left-good"} style={{ fontSize: 11.5 }}>
-                        {left >= 0 ? `${left} left` : `need ${-left} more`}
+                    </div>
+                    <div className="stack-stepper">
+                      <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => tweakStack(c.id, -1)} />
+                      <div className="stack-count" data-testid={`count-${c.id}`}>
+                        {n}
                       </div>
+                      <StepButton sign="+" tone="plus" label={`More ${c.name}`} disabled={n >= cap} onClick={() => tweakStack(c.id, 1)} />
                     </div>
                   </div>
                 );
