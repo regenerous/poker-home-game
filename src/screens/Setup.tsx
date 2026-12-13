@@ -55,6 +55,19 @@ export function SetupScreen() {
         </div>
       </div>
 
+      {regulars.length > 0 && (
+        <>
+          <div className="sec">Regulars</div>
+          <div className="regulars">
+            {regulars.map((r) => (
+              <button key={r.id} type="button" onClick={() => addPlayer(capitalizeName(r.name))}>
+                + {capitalizeName(r.name)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
       <div className="sec">
         <span>Players ({game.players.length})</span>
         <b>Paid cash?</b>
@@ -130,19 +143,6 @@ export function SetupScreen() {
           </button>
         </form>
       </div>
-
-      {regulars.length > 0 && (
-        <>
-          <div className="sec">Regulars</div>
-          <div className="regulars">
-            {regulars.map((r) => (
-              <button key={r.id} type="button" onClick={() => addPlayer(capitalizeName(r.name))}>
-                + {capitalizeName(r.name)}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
 
       <div className="dock">
         <button type="button" className="btn" data-testid="deal" disabled={game.players.length < 2} onClick={() => dealChips()}>
