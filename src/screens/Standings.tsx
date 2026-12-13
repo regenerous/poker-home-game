@@ -159,14 +159,19 @@ function GameSummary({ game }: { game: SavedGame }) {
     <>
       <div style={{ marginTop: 12 }}>
         <Leaderboard
+          buyInCents={game.buyInCents}
+          startedAt={game.startedAt ? new Date(game.startedAt) : null}
+          endedAt={game.endedAt ? new Date(game.endedAt) : new Date(game.savedAt)}
           players={game.players.map((p) => ({
             id: p.id,
             name: p.name,
             color: p.color,
             buyInCents: p.buyInCents,
             finalCents: p.finalCents,
+            buyIns: p.buyIns,
+            joinedLate: p.joinedLate,
+            cashedOutAt: p.cashedOutAt,
           }))}
-          when={new Date(game.savedAt)}
         />
       </div>
       <div className="sec">Settlement</div>

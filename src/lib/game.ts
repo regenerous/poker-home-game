@@ -29,6 +29,12 @@ export function stackInputKey(game: Game, set: ChipSet): string {
   });
 }
 
+/** Opening stack plus every later rebuy that was another full buy-in. */
+export function fullBuyIns(player: Pick<GamePlayer, "id" | "buyIns">, buyInCents: number, rebuys: Pick<Rebuy, "playerId" | "cents">[]): number {
+  const extras = rebuys.filter((rebuy) => rebuy.playerId === player.id && rebuy.cents === buyInCents).length;
+  return Math.max(0, player.buyIns) + extras;
+}
+
 export function playerInCents(player: Pick<GamePlayer, "id" | "buyIns">, buyInCents: number, rebuys: Rebuy[]): number {
   const extra = rebuys.filter((r) => r.playerId === player.id).reduce((s, r) => s + r.cents, 0);
   return player.buyIns * buyInCents + extra;
@@ -108,6 +114,9 @@ export function savedPlayers(game: Game, chips: SnapChip[]): SavedGame["players"
     paidCash: p.paidCash,
     buyInCents: playerInCents(p, game.buyInCents, game.rebuys),
     finalCents: playerStackCents(p, chips),
+    buyIns: fullBuyIns(p, game.buyInCents, game.rebuys),
+    joinedLate: !!p.joinedAt,
+    cashedOutAt: p.cashedOutAt ?? null,
   }));
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cashedOutCents, chipsDealt, countedOnTable, playerInCents, potCents, tableTargetCents } from "./game";
-import { cashOutLine, leaderboardShareText, rankPlayers } from "./leaderboard";
+import { cashOutLine, formatDuration, leaderboardShareText, rankMarker, resultDetail, resultMeta, rankPlayers } from "./leaderboard";
 import type { GamePlayer, SnapChip } from "../types";
 
 const blue: SnapChip = {
@@ -44,9 +44,26 @@ describe("leaderboard", () => {
       ["Di", 3, 0],
       ["Cy", 4, -1000],
     ]);
-    const text = leaderboardShareText(ranked, "Dec 13, 2026");
-    expect(text.startsWith("Home Game • Dec 13, 2026")).toBe(true);
-    expect(text).not.toMatch(/pays|api|key/i);
+    expect(rankMarker(1)).toBe("🥇");
+    expect(rankMarker(2)).toBe("🥈");
+    expect(rankMarker(3)).toBe("🥉");
+    expect(rankMarker(4)).toBe("4");
+    const text = leaderboardShareText(ranked, "Dec 13, 2026 at 5:20 PM");
+    expect(text.startsWith("Home Game • Final Results")).toBe(true);
+    expect(text).toContain("🥇 Ada");
+    expect(text).toContain("🥇 Bea");
+    expect(text).not.toMatch(/api key|sk-/i);
+  });
+
+  it("describes buy-ins, a late join, a cash-out, and how long the game ran", () => {
+    expect(resultDetail({ buyIns: 1 })).toBe("1 buy-in");
+    expect(resultDetail({ buyIns: 2, joinedLate: true })).toBe("2 buy-ins • joined late");
+    const cashed = resultDetail({ buyIns: 1, cashedOutAt: "2026-12-13T21:42:00" });
+    expect(cashed.startsWith("1 buy-in • cashed out ")).toBe(true);
+    const start = new Date("2026-12-13T14:00:00");
+    const end = new Date("2026-12-13T17:21:00");
+    expect(formatDuration(start, end)).toBe("3h 21m");
+    expect(resultMeta(1000, start, end)).toBe("$10.00 buy-in • 3h 21m");
   });
 });
 

@@ -6,6 +6,10 @@ export type BoardPlayer = {
   color: string;
   buyInCents: number;
   finalCents: number;
+  /** Full buy-ins, including rebuys that match the buy-in. */
+  buyIns?: number;
+  joinedLate?: boolean;
+  cashedOutAt?: string | null;
 };
 
 export type RankedPlayer = BoardPlayer & {
@@ -31,12 +35,53 @@ export function boardDate(date: Date): string {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
+export function rankMarker(rank: number): string {
+  if (rank === 1) return "🥇";
+  if (rank === 2) return "🥈";
+  if (rank === 3) return "🥉";
+  return String(rank);
+}
+
+export function clockTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/** "2 buy-ins • cashed out 9:42 PM" or "1 buy-in • joined late". */
+export function resultDetail(player: Pick<BoardPlayer, "buyIns" | "joinedLate" | "cashedOutAt">): string {
+  const count = Math.max(1, player.buyIns ?? 1);
+  const parts = [`${count} buy-in${count === 1 ? "" : "s"}`];
+  if (player.cashedOutAt) parts.push(`cashed out ${clockTime(player.cashedOutAt)}`);
+  else if (player.joinedLate) parts.push("joined late");
+  return parts.join(" • ");
+}
+
+export function formatResultWhen(date: Date): string {
+  const day = date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  const time = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `${day} at ${time}`;
+}
+
+export function formatDuration(start: Date, end: Date): string {
+  const minutes = Math.max(0, Math.round((end.getTime() - start.getTime()) / 60000));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours <= 0) return `${rest}m`;
+  return `${hours}h ${rest}m`;
+}
+
+export function resultMeta(buyInCents: number, startedAt: Date | null, endedAt: Date): string {
+  const buyIn = `${formatMoney(buyInCents)} buy-in`;
+  if (!startedAt) return buyIn;
+  return `${buyIn} • ${formatDuration(startedAt, endedAt)}`;
+}
+
 /** Rankings only. No payments and no secrets. */
 export function leaderboardShareText(players: BoardPlayer[], when: string): string {
-  const lines = [`Home Game • ${when}`, ""];
+  const lines = ["Home Game • Final Results", when, ""];
   for (const player of rankPlayers(players)) {
-    lines.push(`${player.rank}. ${player.name} ${formatSigned(player.netCents)}`);
-    lines.push(`   in ${formatMoney(player.buyInCents)} · out ${formatMoney(player.finalCents)}`);
+    const mark = player.rank <= 3 ? rankMarker(player.rank) : String(player.rank);
+    lines.push(`${mark} ${player.name} ${formatSigned(player.netCents)}`);
+    lines.push(`   ${resultDetail(player)} · bought in: ${formatMoney(player.buyInCents)}`);
   }
   return lines.join("\n");
 }

@@ -1,9 +1,8 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { planRebuy, playerInCents, playerStackCents } from "../lib/game";
 import { cashOutLine } from "../lib/leaderboard";
 import { formatMoney } from "../lib/money";
 import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
-import { VisionError, countChipsFromPhoto, downscaleImage, resolveVisionModel } from "../lib/vision";
 import { cashOutPlayer, joinPlayer, useApp } from "../store";
 import type { GamePlayer, SnapChip } from "../types";
 import { ChipFace, MoneyField, PlainInput, Sheet, StepButton, Toggle } from "../ui";
@@ -77,39 +76,15 @@ export function JoinSheet({ onClose }: { onClose: () => void }) {
 export function CashOutSheet({ player, onClose }: { player: GamePlayer; onClose: () => void }) {
   const app = useApp();
   const chips = (app.game.chips ?? []).filter((c) => c.included).sort((a, b) => a.valueCents - b.valueCents);
-  const [mode, setMode] = useState<GamePlayer["countMode"]>("chips");
+  const weighed = chips.some((c) => (c.weightCg ?? 0) > 0);
+  const [mode, setMode] = useState<GamePlayer["countMode"]>(weighed ? "weight" : "chips");
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [weights, setWeights] = useState<Record<string, number>>({});
   const [total, setTotal] = useState(0);
   const [note, setNote] = useState<string | null>(null);
-  const [photoError, setPhotoError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const draft: GamePlayer = { ...player, countMode: mode, chipCounts: counts, chipWeights: weights, totalCents: total };
   const finalCents = playerStackCents(draft, app.game.chips ?? []);
   const buyIn = playerInCents(player, app.game.buyInCents, app.game.rebuys);
-
-  async function onPhoto(file: File | undefined) {
-    if (!file) return;
-    setPhotoError(null);
-    try {
-      const dataUrl = await downscaleImage(file);
-      if (!app.settings.apiKey.trim()) {
-        setPhotoError("Add your xAI API key in Settings. It stays on this phone.");
-        return;
-      }
-      const read = await countChipsFromPhoto({
-        apiKey: app.settings.apiKey,
-        proxyUrl: app.settings.photoProxyUrl,
-        model: resolveVisionModel(app.settings.visionModel),
-        dataUrl,
-        chips: chips.map((c) => ({ id: c.id, name: c.name, label: c.label, valueCents: c.valueCents, rim: c.rim })),
-      });
-      setCounts(read.counts);
-      setMode("chips");
-    } catch (err) {
-      setPhotoError(err instanceof VisionError ? err.message : "Couldn't read that photo. Enter the count by hand.");
-    }
-  }
 
   return (
     <Sheet title={`Cash out · ${player.name}`} onClose={onClose}>
@@ -131,11 +106,11 @@ export function CashOutSheet({ player, onClose }: { player: GamePlayer; onClose:
             <button type="button" className={mode === "chips" ? "on" : ""} onClick={() => setMode("chips")}>
               By chips
             </button>
-            <button type="button" className={mode === "total" ? "on" : ""} onClick={() => setMode("total")}>
-              By $
-            </button>
             <button type="button" className={mode === "weight" ? "on" : ""} onClick={() => setMode("weight")}>
               By weight
+            </button>
+            <button type="button" className={mode === "total" ? "on" : ""} onClick={() => setMode("total")}>
+              By $
             </button>
           </div>
           {mode === "total" ? (
@@ -161,12 +136,7 @@ export function CashOutSheet({ player, onClose }: { player: GamePlayer; onClose:
           <p className="note">
             Walking with {formatMoney(finalCents)}. Money still on the table drops by that amount.
           </p>
-          {photoError && <p className="note">{photoError}</p>}
-          <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onPhoto(e.target.files?.[0])} />
           <div className="sheet-actions">
-            <button type="button" className="btn sec2" onClick={() => fileRef.current?.click()}>
-              Photograph stack
-            </button>
             <button
               type="button"
               className="btn"

@@ -1,4 +1,4 @@
-import { countedCents, playerInCents, potCents, seatsFromGame } from "../lib/game";
+import { countedCents, fullBuyIns, playerInCents, potCents, seatsFromGame } from "../lib/game";
 import { Leaderboard } from "./Leaderboard";
 import { formatMoney, formatSigned } from "../lib/money";
 import { bankPayments, settle, settlementSummary, tablePayments, type Payment } from "../lib/settle";
@@ -117,12 +117,18 @@ export function SettleScreen() {
       </div>
 
       <Leaderboard
+        buyInCents={game.buyInCents}
+        startedAt={game.startedAt ? new Date(game.startedAt) : null}
+        endedAt={game.endedAt ? new Date(game.endedAt) : new Date()}
         players={game.players.map((p) => ({
           id: p.id,
           name: p.name,
           color: p.color,
           buyInCents: playerInCents(p, game.buyInCents, game.rebuys),
           finalCents: seats.find((s) => s.id === p.id)?.finalCents ?? 0,
+          buyIns: fullBuyIns(p, game.buyInCents, game.rebuys),
+          joinedLate: !!p.joinedAt,
+          cashedOutAt: p.cashedOutAt ?? null,
         }))}
       />
 

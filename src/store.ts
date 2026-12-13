@@ -16,14 +16,12 @@ type Extra = {
   standingsTab: StandingsTab;
   /** History game open as a full-screen detail. */
   historyId: string | null;
-  /** Session-only camera photos. Not written to localStorage. */
-  photos: Record<string, string>;
 };
 
 export type Snapshot = DB & Extra;
 
 let state: DB = load();
-let extra: Extra = { flash: null, settingsOpen: false, tab: "game", standingsTab: "tonight", historyId: null, photos: {} };
+let extra: Extra = { flash: null, settingsOpen: false, tab: "game", standingsTab: "tonight", historyId: null };
 let snapshot: Snapshot = compose();
 const listeners = new Set<() => void>();
 let flashTimer = 0;
@@ -116,26 +114,6 @@ export function closeHistory() {
 
 export function setHostName(hostName: string) {
   patch({ ...state, settings: { ...state.settings, hostName: hostName.slice(0, 24) } });
-}
-
-export function setApiKey(apiKey: string) {
-  patch({ ...state, settings: { ...state.settings, apiKey } });
-}
-
-export function setPhotoProxyUrl(photoProxyUrl: string) {
-  patch({ ...state, settings: { ...state.settings, photoProxyUrl } });
-}
-
-export function setVisionModel(visionModel: string) {
-  patch({ ...state, settings: { ...state.settings, visionModel } });
-}
-
-export function setPlayerPhoto(id: string, dataUrl: string | null) {
-  const photos = { ...extra.photos };
-  if (dataUrl) photos[id] = dataUrl;
-  else delete photos[id];
-  extra = { ...extra, photos };
-  publish(false);
 }
 
 export function setBuyIn(cents: number) {
@@ -302,10 +280,12 @@ export function startGame(): boolean {
     rebuys: [],
     paid: {},
     countingId: null,
+    startedAt: new Date().toISOString(),
+    endedAt: null,
     players: state.game.players.map((p) => ({
       ...p,
       buyIns: 1,
-      countMode: "chips",
+      countMode: snap.some((c) => (c.weightCg ?? 0) > 0) ? "weight" : "chips",
       chipCounts: {},
       chipWeights: {},
       totalCents: 0,
@@ -407,7 +387,12 @@ export function undoRebuy() {
 
 export function endGame() {
   const first = state.game.players.find((p) => !isCashedOut(p));
-  patchGame({ ...state.game, step: "count", countingId: first?.id ?? null });
+  patchGame({
+    ...state.game,
+    step: "count",
+    countingId: first?.id ?? null,
+    endedAt: state.game.endedAt ?? new Date().toISOString(),
+  });
 }
 
 export function setCounting(id: string) {
@@ -486,16 +471,6 @@ export function confirmPlayer(id: string) {
   patchGame({ ...state.game, players, countingId: next?.id ?? null });
 }
 
-export function applyPhotoCounts(playerId: string, counts: Record<string, number>) {
-  patchGame({
-    ...state.game,
-    countingId: playerId,
-    players: state.game.players.map((p) =>
-      p.id === playerId ? { ...p, countMode: "chips", confirmed: false, chipCounts: { ...counts } } : p,
-    ),
-  });
-}
-
 export function openSettle() {
   patchGame({ ...state.game, step: "settle" });
 }
@@ -506,18 +481,21 @@ export function togglePaidPayment(id: string) {
 
 export function saveGame() {
   const players = savedPlayers(state.game, state.game.chips ?? []);
+  const endedAt = state.game.endedAt ?? new Date().toISOString();
   const saved: SavedGame = {
     id: uid(),
     savedAt: new Date().toISOString(),
     buyInCents: state.game.buyInCents,
     sbCents: state.game.sbCents,
     bbCents: state.game.bbCents,
+    startedAt: state.game.startedAt ?? null,
+    endedAt,
     players,
   };
   let roster = state.roster;
   for (const p of state.game.players) roster = upsertRoster(roster, p);
   state = { ...state, roster, history: [saved, ...state.history], game: newGame(state.settings.hostName) };
-  extra = { ...extra, tab: "standings", standingsTab: "tonight", historyId: null, photos: {} };
+  extra = { ...extra, tab: "standings", standingsTab: "tonight", historyId: null };
   publish(true);
   showFlash("Saved to standings");
 }
@@ -528,7 +506,6 @@ export function deleteHistory(id: string) {
 }
 
 export function cancelGame() {
-  extra = { ...extra, photos: {} };
   patch({ ...state, game: newGame(state.settings.hostName) });
   showFlash("Game thrown away");
 }
@@ -628,7 +605,11 @@ export function importBackup(raw: string): boolean {
     showFlash("That file isn't a Home Game backup");
     return false;
   }
-  const obj = data as Partial<DB> & { hostName?: string };
+  const obj = data as Partial<DB> & { hostName?: string; apiKey?: string; photoProxyUrl?: string; visionModel?: string; photos?: unknown };
+  delete obj.apiKey;
+  delete obj.photoProxyUrl;
+  delete obj.visionModel;
+  delete obj.photos;
   if (obj.version !== 1 || !Array.isArray(obj.sets) || !Array.isArray(obj.history)) {
     showFlash("That backup is from a different version");
     return false;
@@ -645,12 +626,7 @@ export function importBackup(raw: string): boolean {
   const game = isGame(obj.game) ? obj.game : newGame(hostName);
   patch({
     version: 1,
-    settings: {
-      hostName,
-      apiKey: state.settings.apiKey,
-      photoProxyUrl: state.settings.photoProxyUrl ?? "",
-      visionModel: state.settings.visionModel ?? "",
-    },
+    settings: { hostName },
     roster,
     sets,
     activeSetId,
@@ -663,8 +639,8 @@ export function importBackup(raw: string): boolean {
 
 export function eraseAll() {
   state = fresh(state.settings.hostName);
-  state = { ...state, settings: { hostName: state.settings.hostName, apiKey: "", photoProxyUrl: "", visionModel: "" } };
-  extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", historyId: null, photos: {} };
+  state = { ...state, settings: { hostName: state.settings.hostName } };
+  extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", historyId: null };
   publish(true);
   showFlash("Everything on this phone was erased");
 }
@@ -755,7 +731,7 @@ function fresh(hostName = "Hugo"): DB {
   const game = newGame(hostName);
   return {
     version: 1,
-    settings: { hostName, apiKey: "", photoProxyUrl: "", visionModel: "" },
+    settings: { hostName },
     roster: game.players.map((p) => ({ id: uid(), name: p.name, color: p.color, paidCash: p.paidCash })),
     sets: [set],
     activeSetId: set.id,
@@ -770,11 +746,19 @@ function load(): DB {
     if (!raw) return fresh();
     const data = JSON.parse(raw) as Partial<DB>;
     if (data.version !== 1 || !Array.isArray(data.sets) || !data.game || !data.settings) return fresh();
-    data.settings.photoProxyUrl = data.settings.photoProxyUrl ?? "";
-    data.settings.apiKey = data.settings.apiKey ?? "";
-    data.settings.visionModel = data.settings.visionModel ?? "";
+    const stored = data.settings as Settings & { apiKey?: string; photoProxyUrl?: string; visionModel?: string };
+    const dropKey = stored.apiKey != null || stored.photoProxyUrl != null || stored.visionModel != null;
+    data.settings = { hostName: stored.hostName || "Hugo" };
     data.game = migrateRebuys(data.game as Game);
-    return data as DB;
+    const db = data as DB;
+    if (dropKey) {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(db));
+      } catch {
+        /* the key is already gone from this session */
+      }
+    }
+    return db;
   } catch {
     return fresh();
   }

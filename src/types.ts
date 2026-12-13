@@ -64,6 +64,10 @@ export type Game = {
   /** Payment id → marked paid while settling. */
   paid: Record<string, boolean>;
   countingId: string | null;
+  /** When Start Game was tapped. */
+  startedAt?: string | null;
+  /** When the cards stopped, at End Game. */
+  endedAt?: string | null;
 };
 
 export type SavedGame = {
@@ -79,7 +83,13 @@ export type SavedGame = {
     paidCash: boolean;
     buyInCents: number;
     finalCents: number;
+    /** Full stacks, including rebuys that match the buy-in. */
+    buyIns?: number;
+    joinedLate?: boolean;
+    cashedOutAt?: string | null;
   }[];
+  startedAt?: string | null;
+  endedAt?: string | null;
 };
 
 export type Rebuy = {
@@ -91,11 +101,6 @@ export type Rebuy = {
 
 export type Settings = {
   hostName: string;
-  apiKey: string;
-  /** Empty means "use the URL baked in at build time". */
-  photoProxyUrl: string;
-  /** Empty means Grok 4.7, the accurate default. */
-  visionModel: string;
 };
 
 export type DB = {
