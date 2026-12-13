@@ -71,6 +71,24 @@ export function countedCents(game: Game, chips: SnapChip[]): number {
   return game.players.reduce((s, p) => s + playerStackCents(p, chips), 0);
 }
 
+export function isCashedOut(player: { cashedOutAt?: string | null }): boolean {
+  return !!player.cashedOutAt;
+}
+
+/** Chips already walked off the table with players who left early. */
+export function cashedOutCents(game: Pick<Game, "players" | "buyInCents" | "rebuys">, chips: SnapChip[]): number {
+  return game.players.filter((p) => isCashedOut(p)).reduce((s, p) => s + playerStackCents(p, chips), 0);
+}
+
+/** What the players still sitting should add up to. */
+export function tableTargetCents(game: Pick<Game, "players" | "buyInCents" | "rebuys">, chips: SnapChip[]): number {
+  return potCents(game) - cashedOutCents(game, chips);
+}
+
+export function countedOnTable(game: Pick<Game, "players" | "buyInCents" | "rebuys">, chips: SnapChip[]): number {
+  return game.players.filter((p) => !isCashedOut(p)).reduce((s, p) => s + playerStackCents(p, chips), 0);
+}
+
 export function seatsFromGame(game: Game, chips: SnapChip[]): Seat[] {
   return game.players.map((p) => ({
     id: p.id,
@@ -114,12 +132,22 @@ export type RebuyPlan = {
   suggestion: string;
 };
 
-/** Chips already out of the box: one opening stack per player, plus each rebuy. */
-export function chipsDealt(players: number, stack: Record<string, number> | null, rebuys: Rebuy[]): Record<string, number> {
+/** Chips already out of the box. Starters took the opening stack; late joiners took what was handed over. */
+export function chipsDealt(
+  players: Pick<GamePlayer, "openingChips">[],
+  stack: Record<string, number> | null,
+  rebuys: Rebuy[],
+): Record<string, number> {
   const dealt: Record<string, number> = {};
-  for (const [id, n] of Object.entries(stack ?? {})) dealt[id] = n * players;
+  const add = (id: string, n: number) => {
+    dealt[id] = (dealt[id] ?? 0) + n;
+  };
+  for (const player of players) {
+    const chips = player.openingChips ?? stack ?? {};
+    for (const [id, n] of Object.entries(chips)) add(id, n);
+  }
   for (const rebuy of rebuys) {
-    for (const [id, n] of Object.entries(rebuy.chips ?? {})) dealt[id] = (dealt[id] ?? 0) + n;
+    for (const [id, n] of Object.entries(rebuy.chips ?? {})) add(id, n);
   }
   return dealt;
 }
@@ -134,7 +162,7 @@ export function planRebuy(
   game: Pick<Game, "buyInCents" | "stack" | "players" | "rebuys">,
   chips: SnapChip[],
 ): RebuyPlan {
-  const dealt = chipsDealt(game.players.length, game.stack, game.rebuys);
+  const dealt = chipsDealt(game.players, game.stack, game.rebuys);
   const leftOf = (id: string, owned: number) => Math.max(0, owned - (dealt[id] ?? 0));
   const stack = game.stack ?? {};
 

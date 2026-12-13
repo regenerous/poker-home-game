@@ -3,6 +3,7 @@ import { seatsFromSaved } from "../lib/game";
 import { formatMoney, formatSigned } from "../lib/money";
 import { settle } from "../lib/settle";
 import { averageCents, formatWhen, standings } from "../lib/standings";
+import { Leaderboard } from "./Leaderboard";
 import { closeHistory, deleteHistory, openHistory, openSettings, setStandingsTab, useApp } from "../store";
 import type { SavedGame } from "../types";
 import { Avatar, IconGear, Nav, Sheet } from "../ui";
@@ -156,24 +157,17 @@ function GameSummary({ game }: { game: SavedGame }) {
   const result = settle(seatsFromSaved(game));
   return (
     <>
-      <div className="card" style={{ marginTop: 12 }}>
-        {result.nets.map((n) => {
-          const p = game.players.find((x) => x.id === n.id);
-          return (
-            <div className="row" key={n.id}>
-              <Avatar name={n.name} color={p?.color ?? "#3b82f6"} />
-              <div className="grow">
-                <div className="t1">{n.name}</div>
-                <div className="t2 money">
-                  In {formatMoney(p?.buyInCents ?? 0)} · Out {formatMoney(p?.finalCents ?? 0)}
-                </div>
-              </div>
-              <div className={n.netCents >= 0 ? "money pos" : "money neg"} style={{ fontWeight: 800, fontSize: 18 }}>
-                {formatSigned(n.netCents)}
-              </div>
-            </div>
-          );
-        })}
+      <div style={{ marginTop: 12 }}>
+        <Leaderboard
+          players={game.players.map((p) => ({
+            id: p.id,
+            name: p.name,
+            color: p.color,
+            buyInCents: p.buyInCents,
+            finalCents: p.finalCents,
+          }))}
+          when={new Date(game.savedAt)}
+        />
       </div>
       <div className="sec">Settlement</div>
       <div className="card">

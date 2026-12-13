@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { cashCollectedCents, planRebuy, playerInCents, potCents } from "../lib/game";
+import { cashedOutCents, cashCollectedCents, isCashedOut, planRebuy, playerInCents, potCents, tableTargetCents } from "../lib/game";
 import { formatMoney } from "../lib/money";
-import { cancelGame, endGame, rebuy, undoRebuy, useApp } from "../store";
+import { cancelGame, endGame, rebuy, undoCashOut, undoRebuy, useApp } from "../store";
 import { Avatar, MoneyField, Nav, Sheet, Stepper } from "../ui";
+import { CashOutSheet, JoinSheet, cashedLabel } from "./TableActions";
 
 export function LiveScreen() {
   const app = useApp();
@@ -16,6 +17,10 @@ export function LiveScreen() {
   const [pending, setPending] = useState<string | null>(null);
   const [amount, setAmount] = useState(game.buyInCents);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const walked = cashedOutCents(game, chips);
+  const onTable = tableTargetCents(game, chips);
   const player = game.players.find((p) => p.id === pending);
   const plan = player ? planRebuy(amount, game, chips) : null;
 
@@ -45,6 +50,11 @@ export function LiveScreen() {
             <div className="t2" style={{ fontSize: 12 }}>
               {rebuyCount} rebuy{rebuyCount === 1 ? "" : "s"}
             </div>
+            {walked > 0 && (
+              <div className="t2" style={{ fontSize: 12 }}>
+                On table {formatMoney(onTable)}
+              </div>
+            )}
           </div>
         </div>
         <div className="split">
@@ -65,32 +75,52 @@ export function LiveScreen() {
 
       <div className="sec">
         <span>Players</span>
-        <b className="quiet">Rebuy defaults to {formatMoney(game.buyInCents)}</b>
+        <button type="button" className="linkish acc" data-testid="add-player" onClick={() => setJoining(true)}>
+          Add player
+        </button>
       </div>
       <div className="card">
-        {game.players.map((p) => (
-          <div className="row" key={p.id} style={{ minHeight: 62 }}>
-            <Avatar name={p.name} color={p.color} size={38} />
-            <div className="grow">
-              <div className="player-name">
-                <span className="player-name-text">{p.name}</span>
-                {p.paidCash && <span className="pill cash">CASH</span>}
+        {game.players.map((p) => {
+          const gone = isCashedOut(p);
+          return (
+            <div className="row" key={p.id} style={{ minHeight: 62 }}>
+              <Avatar name={p.name} color={p.color} size={38} />
+              <div className="grow">
+                <div className="player-name">
+                  <span className="player-name-text">{p.name}</span>
+                  {p.paidCash && <span className="pill cash">CASH</span>}
+                  {gone && <span className="pill host">OUT</span>}
+                </div>
+                <div className="t2 money">
+                  {gone && p.cashedOutAt ? cashedLabel(p.cashedOutAt) : inLine(p, game.buyInCents, game.rebuys)}
+                  {p.joinedAt ? ` · joined ${new Date(p.joinedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : ""}
+                </div>
               </div>
-              <div className="t2 money">{inLine(p, game.buyInCents, game.rebuys)}</div>
+              {gone ? (
+                <button type="button" className="linkish acc" onClick={() => undoCashOut(p.id)}>
+                  Undo
+                </button>
+              ) : (
+                <div className="row-actions">
+                  <button type="button" className="outbtn" data-testid={`cash-out-${p.name}`} onClick={() => setLeaving(p.id)}>
+                    Out
+                  </button>
+                  <button
+                    type="button"
+                    className="rebuy"
+                    data-testid={`rebuy-${p.name}`}
+                    onClick={() => {
+                      setAmount(game.buyInCents);
+                      setPending(p.id);
+                    }}
+                  >
+                    <span>+</span>Rebuy
+                  </button>
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              className="rebuy"
-              data-testid={`rebuy-${p.name}`}
-              onClick={() => {
-                setAmount(game.buyInCents);
-                setPending(p.id);
-              }}
-            >
-              <span>+</span>Rebuy
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="dock">
@@ -154,6 +184,11 @@ export function LiveScreen() {
             </button>
           </div>
         </Sheet>
+      )}
+
+      {joining && <JoinSheet onClose={() => setJoining(false)} />}
+      {leaving && game.players.some((p) => p.id === leaving) && (
+        <CashOutSheet player={game.players.find((p) => p.id === leaving)!} onClose={() => setLeaving(null)} />
       )}
 
       {confirmCancel && (

@@ -1,0 +1,249 @@
+import { useRef, useState } from "react";
+import { planRebuy, playerInCents, playerStackCents } from "../lib/game";
+import { cashOutLine } from "../lib/leaderboard";
+import { formatMoney } from "../lib/money";
+import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
+import { VisionError, countChipsFromPhoto, downscaleImage, resolveVisionModel } from "../lib/vision";
+import { cashOutPlayer, joinPlayer, useApp } from "../store";
+import type { GamePlayer, SnapChip } from "../types";
+import { ChipFace, MoneyField, PlainInput, Sheet, StepButton, Toggle } from "../ui";
+
+export function JoinSheet({ onClose }: { onClose: () => void }) {
+  const app = useApp();
+  const { game } = app;
+  const chips = game.chips ?? [];
+  const [name, setName] = useState("");
+  const [paidCash, setPaidCash] = useState(false);
+  const seated = new Set(game.players.map((p) => p.name.toLowerCase()));
+  const regulars = app.roster.filter((r) => !seated.has(r.name.toLowerCase()));
+  const plan = planRebuy(game.buyInCents, game, chips);
+
+  return (
+    <Sheet title="Seat a new player" onClose={onClose}>
+      <label className="field">
+        Name
+        <PlainInput className="plain-field" aria-label="New player name" value={name} placeholder="Name" onChange={(e) => setName(e.target.value)} />
+      </label>
+      {regulars.length > 0 && (
+        <div className="regulars" style={{ marginBottom: 12 }}>
+          {regulars.map((r) => (
+            <button key={r.id} type="button" onClick={() => setName(r.name)}>
+              + {r.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="row" style={{ paddingLeft: 0, paddingRight: 0 }}>
+        <div className="grow">
+          <div className="t1">Buy-in {formatMoney(game.buyInCents)}</div>
+          <div className="t2">{paidCash ? "Handing cash for chips" : "No cash — settle at the end"}</div>
+        </div>
+        <Toggle on={paidCash} label="Paid cash for the buy-in" onChange={setPaidCash} />
+      </div>
+      <p className="note">Hand over the same starting stack. They keep these chips.</p>
+      {plan.short && <p className="note">The box is short. Hand over what is left. The buy-in is still {formatMoney(game.buyInCents)}.</p>}
+      {plan.impossible && <p className="note">{plan.suggestion}</p>}
+      {plan.lines.map((line) => (
+        <div className="handoff" key={line.chip.id}>
+          <span>
+            {line.chip.name} · {formatMoney(line.chip.valueCents)}
+          </span>
+          <b>
+            ×{line.give}
+            {line.give < line.want ? ` of ${line.want}` : ""}
+          </b>
+        </div>
+      ))}
+      <div className="sheet-actions">
+        <button
+          type="button"
+          className="btn"
+          data-testid="seat-player"
+          disabled={!name.trim() || plan.impossible}
+          onClick={() => {
+            if (joinPlayer(name, paidCash)) onClose();
+          }}
+        >
+          Seat them
+        </button>
+        <button type="button" className="btn sec2" onClick={onClose}>
+          Not now
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+export function CashOutSheet({ player, onClose }: { player: GamePlayer; onClose: () => void }) {
+  const app = useApp();
+  const chips = (app.game.chips ?? []).filter((c) => c.included).sort((a, b) => a.valueCents - b.valueCents);
+  const [mode, setMode] = useState<GamePlayer["countMode"]>("chips");
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [weights, setWeights] = useState<Record<string, number>>({});
+  const [total, setTotal] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const draft: GamePlayer = { ...player, countMode: mode, chipCounts: counts, chipWeights: weights, totalCents: total };
+  const finalCents = playerStackCents(draft, app.game.chips ?? []);
+  const buyIn = playerInCents(player, app.game.buyInCents, app.game.rebuys);
+
+  async function onPhoto(file: File | undefined) {
+    if (!file) return;
+    setPhotoError(null);
+    try {
+      const dataUrl = await downscaleImage(file);
+      if (!app.settings.apiKey.trim()) {
+        setPhotoError("Add your xAI API key in Settings. It stays on this phone.");
+        return;
+      }
+      const read = await countChipsFromPhoto({
+        apiKey: app.settings.apiKey,
+        proxyUrl: app.settings.photoProxyUrl,
+        model: resolveVisionModel(app.settings.visionModel),
+        dataUrl,
+        chips: chips.map((c) => ({ id: c.id, name: c.name, label: c.label, valueCents: c.valueCents, rim: c.rim })),
+      });
+      setCounts(read.counts);
+      setMode("chips");
+    } catch (err) {
+      setPhotoError(err instanceof VisionError ? err.message : "Couldn't read that photo. Enter the count by hand.");
+    }
+  }
+
+  return (
+    <Sheet title={`Cash out · ${player.name}`} onClose={onClose}>
+      {note ? (
+        <>
+          <p className="note">{note}</p>
+          <p className="note">
+            In {formatMoney(buyIn)} · out {formatMoney(finalCents)}. They stay on the leaderboard and in the final settle.
+          </p>
+          <div className="sheet-actions">
+            <button type="button" className="btn" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="seg sm" style={{ marginBottom: 10 }}>
+            <button type="button" className={mode === "chips" ? "on" : ""} onClick={() => setMode("chips")}>
+              By chips
+            </button>
+            <button type="button" className={mode === "total" ? "on" : ""} onClick={() => setMode("total")}>
+              By $
+            </button>
+            <button type="button" className={mode === "weight" ? "on" : ""} onClick={() => setMode("weight")}>
+              By weight
+            </button>
+          </div>
+          {mode === "total" ? (
+            <MoneyField cents={total} label={`${player.name} cash-out total`} onChange={setTotal} max={5000000} />
+          ) : mode === "weight" ? (
+            <WeightDraft chips={chips} weights={weights} onChange={setWeights} />
+          ) : (
+            chips.map((c) => {
+              const n = counts[c.id] ?? 0;
+              return (
+                <div className="row" key={c.id} style={{ paddingLeft: 0, paddingRight: 0 }}>
+                  <ChipFace chip={c} size={28} />
+                  <div className="grow t1" style={{ fontSize: 16 }}>
+                    {c.name}
+                  </div>
+                  <StepButton sign="−" label={`Fewer ${c.name}`} disabled={n <= 0} onClick={() => setCounts({ ...counts, [c.id]: Math.max(0, n - 1) })} />
+                  <div className="stack-count" style={{ width: 32 }}>{n}</div>
+                  <StepButton sign="+" tone="plus" label={`More ${c.name}`} onClick={() => setCounts({ ...counts, [c.id]: n + 1 })} />
+                </div>
+              );
+            })
+          )}
+          <p className="note">
+            Walking with {formatMoney(finalCents)}. Money still on the table drops by that amount.
+          </p>
+          {photoError && <p className="note">{photoError}</p>}
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void onPhoto(e.target.files?.[0])} />
+          <div className="sheet-actions">
+            <button type="button" className="btn sec2" onClick={() => fileRef.current?.click()}>
+              Photograph stack
+            </button>
+            <button
+              type="button"
+              className="btn"
+              data-testid="confirm-cash-out"
+              onClick={() => {
+                cashOutPlayer(player.id, { countMode: mode, chipCounts: counts, chipWeights: weights, totalCents: total });
+                setNote(cashOutLine({ name: player.name, paidCash: player.paidCash, buyInCents: buyIn, finalCents }));
+              }}
+            >
+              Cash {player.name} out
+            </button>
+          </div>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
+function GramBox({ cg, label, onCommit }: { cg: number; label: string; onCommit: (cg: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <PlainInput
+      className="plain-field"
+      style={{ width: 88, textAlign: "right" }}
+      inputMode="decimal"
+      aria-label={label}
+      value={text ?? (cg ? formatGrams(cg) : "")}
+      placeholder="0.00"
+      onFocus={() => setText(cg ? formatGrams(cg) : "")}
+      onBlur={() => setText(null)}
+      onChange={(e) => {
+        setText(e.target.value);
+        if (!e.target.value.trim()) {
+          onCommit(0);
+          return;
+        }
+        const parsed = parseGramsToCg(e.target.value);
+        if (parsed !== null) onCommit(parsed);
+      }}
+    />
+  );
+}
+
+function WeightDraft({
+  chips,
+  weights,
+  onChange,
+}: {
+  chips: SnapChip[];
+  weights: Record<string, number>;
+  onChange: (next: Record<string, number>) => void;
+}) {
+  return (
+    <div>
+      <p className="note">Weigh one color at a time. Tare the scale with the tray first.</p>
+      {chips.map((c) => {
+        const each = c.weightCg ?? 0;
+        const pile = weights[c.id] ?? 0;
+        const result = each > 0 ? countFromWeight(pile, each) : null;
+        return (
+          <div className="row" key={c.id} style={{ paddingLeft: 0, paddingRight: 0 }}>
+            <ChipFace chip={c} size={28} />
+            <div className="grow">
+              <div className="t1" style={{ fontSize: 16 }}>{c.name}</div>
+              <div className="t2" style={result?.uncertain ? { color: "var(--amber)" } : undefined}>
+                {each <= 0 ? "Add a weight in Chips" : pile === 0 ? `${formatGrams(each)} g each` : result?.uncertain ? `≈ ${result.count} (check)` : `${result?.count ?? 0} chips`}
+              </div>
+            </div>
+            {each > 0 && <GramBox label={`${c.name} cash-out grams`} cg={pile} onCommit={(cg) => onChange({ ...weights, [c.id]: cg })} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function cashedLabel(iso: string): string {
+  const time = new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `Cashed out ${time}`;
+}

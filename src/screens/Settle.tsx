@@ -1,4 +1,5 @@
-import { countedCents, potCents, seatsFromGame } from "../lib/game";
+import { countedCents, playerInCents, potCents, seatsFromGame } from "../lib/game";
+import { Leaderboard } from "./Leaderboard";
 import { formatMoney, formatSigned } from "../lib/money";
 import { bankPayments, settle, settlementSummary, tablePayments, type Payment } from "../lib/settle";
 import { goToStep, saveGame, showFlash, togglePaidPayment, useApp } from "../store";
@@ -115,18 +116,15 @@ export function SettleScreen() {
         </div>
       </div>
 
-      <div className="sec">Tonight&apos;s results</div>
-      <div className="card results">
-        {result.nets.map((n) => {
-          const seat = game.players.find((p) => p.id === n.id);
-          return (
-            <div className="result" key={n.id}>
-              <Avatar name={n.name} color={seat?.color ?? "#3b82f6"} size={34} />
-              <div className={n.netCents >= 0 ? "money pos" : "money neg"}>{formatSigned(n.netCents)}</div>
-            </div>
-          );
-        })}
-      </div>
+      <Leaderboard
+        players={game.players.map((p) => ({
+          id: p.id,
+          name: p.name,
+          color: p.color,
+          buyInCents: playerInCents(p, game.buyInCents, game.rebuys),
+          finalCents: seats.find((s) => s.id === p.id)?.finalCents ?? 0,
+        }))}
+      />
 
       <div className="dock">
         <button type="button" className="btn" data-testid="save" disabled={!balanced || result.bankDeltaCents !== 0} onClick={() => saveGame()}>

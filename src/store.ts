@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
-import { activeChips, dollarsForTotalMode, savedPlayers, stackInputKey } from "./lib/game";
+import { activeChips, dollarsForTotalMode, isCashedOut, planRebuy, savedPlayers, stackInputKey } from "./lib/game";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
 import type { DB, Game, GamePlayer, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
@@ -317,20 +317,96 @@ export function startGame(): boolean {
 
 export function rebuy(playerId: string, cents: number, chips: Record<string, number>) {
   if (state.game.step !== "live" && state.game.step !== "count") return;
+  const player = state.game.players.find((p) => p.id === playerId);
+  if (!player || isCashedOut(player)) {
+    showFlash("They're cashed out. Undo that before a rebuy.");
+    return;
+  }
   patchGame({
     ...state.game,
     rebuys: [...state.game.rebuys, { playerId, cents, chips }],
   });
 }
 
+export function joinPlayer(name: string, paidCash: boolean): boolean {
+  if (state.game.step !== "live") return false;
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (!trimmed) return false;
+  if (trimmed.length > 24) {
+    showFlash("Keep names to 24 characters");
+    return false;
+  }
+  if (state.game.players.some((p) => p.name.toLowerCase() === trimmed.toLowerCase())) {
+    showFlash(`${trimmed} is already at the table`);
+    return false;
+  }
+  if (state.game.players.length >= 12) {
+    showFlash("12 players is the table limit");
+    return false;
+  }
+  const chips = state.game.chips ?? [];
+  const plan = planRebuy(state.game.buyInCents, state.game, chips);
+  const openingChips = Object.fromEntries(plan.lines.map((line) => [line.chip.id, line.give]));
+  const known = state.roster.find((r) => r.name.toLowerCase() === trimmed.toLowerCase());
+  const player = {
+    ...blankPlayer(known?.name ?? trimmed, known?.color ?? nextColor(state.game.players.map((p) => p.color)), paidCash),
+    buyIns: 1,
+    joinedAt: new Date().toISOString(),
+    openingChips,
+  };
+  patch({
+    ...state,
+    roster: upsertRoster(state.roster, player),
+    game: { ...state.game, players: [...state.game.players, player] },
+  });
+  return true;
+}
+
+export function cashOutPlayer(
+  id: string,
+  draft: Pick<GamePlayer, "countMode" | "chipCounts" | "chipWeights" | "totalCents">,
+) {
+  const player = state.game.players.find((p) => p.id === id);
+  if (!player || isCashedOut(player)) return;
+  const players = state.game.players.map((p) =>
+    p.id === id
+      ? {
+          ...p,
+          countMode: draft.countMode,
+          chipCounts: draft.chipCounts,
+          chipWeights: draft.chipWeights,
+          totalCents: draft.totalCents,
+          confirmed: true,
+          cashedOutAt: new Date().toISOString(),
+        }
+      : p,
+  );
+  const next = players.find((p) => !p.confirmed && !isCashedOut(p));
+  patchGame({ ...state.game, players, countingId: state.game.countingId === id ? (next?.id ?? null) : state.game.countingId });
+}
+
+export function undoCashOut(id: string) {
+  patchGame({
+    ...state.game,
+    players: state.game.players.map((p) => (p.id === id ? { ...p, cashedOutAt: null, confirmed: false } : p)),
+  });
+  showFlash("Cash-out undone");
+}
+
 export function undoRebuy() {
-  if (!state.game.rebuys.length) return;
+  const last = state.game.rebuys[state.game.rebuys.length - 1];
+  if (!last) return;
+  const player = state.game.players.find((p) => p.id === last.playerId);
+  if (player && isCashedOut(player)) {
+    showFlash("Undo their cash-out before removing that rebuy.");
+    return;
+  }
   patchGame({ ...state.game, rebuys: state.game.rebuys.slice(0, -1) });
   showFlash("Rebuy removed");
 }
 
 export function endGame() {
-  const first = state.game.players[0];
+  const first = state.game.players.find((p) => !isCashedOut(p));
   patchGame({ ...state.game, step: "count", countingId: first?.id ?? null });
 }
 
@@ -406,7 +482,7 @@ export function setPlayerTotal(playerId: string, cents: number) {
 
 export function confirmPlayer(id: string) {
   const players = state.game.players.map((p) => (p.id === id ? { ...p, confirmed: true } : p));
-  const next = players.find((p) => !p.confirmed);
+  const next = players.find((p) => !p.confirmed && !isCashedOut(p));
   patchGame({ ...state.game, players, countingId: next?.id ?? null });
 }
 
@@ -734,7 +810,13 @@ function migrateRebuys(game: Game): Game {
   return {
     ...game,
     rebuys,
-    players: players.map((p) => ({ ...p, chipWeights: p.chipWeights ?? {} })),
+    players: players.map((p) => ({
+      ...p,
+      chipWeights: p.chipWeights ?? {},
+      joinedAt: p.joinedAt ?? null,
+      openingChips: p.openingChips ?? null,
+      cashedOutAt: p.cashedOutAt ?? null,
+    })),
   };
 }
 

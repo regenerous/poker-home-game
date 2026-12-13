@@ -175,6 +175,7 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .player-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .player-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 600; line-height: 22px; }
 .t2 { font-size: 13px; line-height: 18px; color: var(--sub); margin-top: 2px; letter-spacing: -0.08px; }
+.sec .linkish { text-transform: none; letter-spacing: 0; font-size: 15px; }
 .sec {
   font-size: 13px;
   font-weight: 600;
@@ -347,9 +348,20 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .split { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 10px 0 8px; gap: 2px; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .legend { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.row-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.outbtn {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #c5d5cc;
+  font-size: 15px;
+  font-weight: 650;
+}
 .rebuy {
-  height: 40px;
-  padding: 0 14px;
+  height: 44px;
+  padding: 0 12px;
   border-radius: 20px;
   background: rgba(63, 216, 139, 0.14);
   border: 1px solid rgba(63, 216, 139, 0.45);
@@ -494,6 +506,53 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
   background: transparent;
 }
 .circle.on { border-color: transparent; background: var(--acc); }
+.board-head { display: flex; align-items: center; justify-content: space-between; margin: 18px 4px 8px; }
+.podium { display: flex; align-items: flex-end; justify-content: center; gap: 8px; }
+.podium-card {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  overflow: hidden;
+}
+.podium-card.gold { border-color: rgba(226, 180, 74, 0.7); background: radial-gradient(120% 80% at 50% 0%, #3a3118, #16211c 70%); }
+.podium-card.silver, .podium-card.bronze { margin-top: 18px; border-color: rgba(197, 206, 214, 0.45); }
+.podium-card.bronze { border-color: rgba(196, 132, 74, 0.5); }
+.podium-card.hero-card { flex: 1.25 1 0; padding-top: 14px; }
+.podium-name { font-size: 15px; font-weight: 700; line-height: 18px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.podium-net { font-size: 18px; font-weight: 800; }
+.podium-io { font-size: 11px; line-height: 14px; max-width: 100%; }
+.shine {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.28) 48%, transparent 62%);
+  transform: translateX(-120%);
+  animation: board-shine 3.2s ease-in-out infinite;
+}
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i {
+  position: absolute; top: -6px; width: 6px; height: 8px; border-radius: 1px;
+  animation: board-fall 1.8s linear infinite;
+}
+.confetti i:nth-child(1) { left: 12%; background: #e2b44a; }
+.confetti i:nth-child(2) { left: 28%; background: #3ddc8a; animation-delay: .3s; }
+.confetti i:nth-child(3) { left: 46%; background: #fff; animation-delay: .6s; }
+.confetti i:nth-child(4) { left: 62%; background: #e2b44a; animation-delay: .15s; }
+.confetti i:nth-child(5) { left: 74%; background: #ff6259; animation-delay: .45s; }
+.confetti i:nth-child(6) { left: 88%; background: #3ddc8a; animation-delay: .75s; }
+@keyframes board-shine { to { transform: translateX(120%); } }
+@keyframes board-fall { to { transform: translateY(120px) rotate(40deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .shine, .confetti i { animation: none; display: none; }
+}
+.board-row { min-height: 60px; }
 .results { display: flex; flex-wrap: wrap; justify-content: space-around; padding: 12px 4px 8px; gap: 10px 4px; }
 .result { flex: 1 0 72px; min-width: 72px; max-width: 88px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .result .money { font-weight: 800; font-size: 14px; }

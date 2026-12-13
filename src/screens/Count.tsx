@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { countedCents, playerStackCents, potCents } from "../lib/game";
+import { cashedOutCents, countedOnTable, isCashedOut, playerStackCents, tableTargetCents } from "../lib/game";
 import { formatMoney } from "../lib/money";
 import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
 import {
@@ -51,15 +51,17 @@ export function CountScreen() {
   const app = useApp();
   const { game } = app;
   const chips = (game.chips ?? []).filter((c) => c.included).sort((a, b) => a.valueCents - b.valueCents);
-  const pot = potCents(game);
-  const counted = countedCents(game, chips);
+  const playing = game.players.filter((p) => !isCashedOut(p));
+  const pot = tableTargetCents(game, game.chips ?? []);
+  const counted = countedOnTable(game, game.chips ?? []);
+  const walked = cashedOutCents(game, game.chips ?? []);
   const diff = pot - counted;
-  const allDone = game.players.length > 0 && game.players.every((p) => p.confirmed);
+  const allDone = playing.length > 0 && playing.every((p) => p.confirmed);
   const balanced = allDone && diff === 0;
   const active =
-    game.players.find((p) => p.id === game.countingId && !p.confirmed) ?? game.players.find((p) => !p.confirmed) ?? null;
-  const done = game.players.filter((p) => p.confirmed);
-  const waiting = game.players.filter((p) => !p.confirmed && p.id !== active?.id);
+    playing.find((p) => p.id === game.countingId && !p.confirmed) ?? playing.find((p) => !p.confirmed) ?? null;
+  const done = playing.filter((p) => p.confirmed);
+  const waiting = playing.filter((p) => !p.confirmed && p.id !== active?.id);
   const [phase, setPhase] = useState<Phase | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const fileFor = useRef<string | null>(null);
@@ -172,7 +174,7 @@ export function CountScreen() {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <div>
             <div className="kicker" style={{ fontSize: 11.5 }}>
-              Chips counted / money in play
+              Chips counted / still on the table
             </div>
             <div className="money" style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }} data-testid="counted">
               {formatMoney(counted)} <span style={{ color: "var(--sub)", fontSize: 16, fontWeight: 600 }}>/ {formatMoney(pot)}</span>
@@ -193,6 +195,7 @@ export function CountScreen() {
         <div className="meter">
           <div style={{ width: `${pct}%`, background: balanced ? "var(--acc)" : "var(--amber)" }} />
         </div>
+        {walked > 0 && <p className="t2" style={{ marginTop: 8 }}>{formatMoney(walked)} already walked with players who cashed out.</p>}
       </div>
 
       {done.length > 0 && (

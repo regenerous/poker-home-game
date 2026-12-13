@@ -25,6 +25,12 @@ export type GamePlayer = {
   chipWeights: Record<string, number>;
   totalCents: number;
   confirmed: boolean;
+  /** When they sat down after the game had started. Absent for the opening table. */
+  joinedAt?: string | null;
+  /** Chips actually handed to a late joiner. Absent means they got the opening stack. */
+  openingChips?: Record<string, number> | null;
+  /** Set when they leave before the final count. Their stack is then locked. */
+  cashedOutAt?: string | null;
 };
 
 export type SnapChip = {
