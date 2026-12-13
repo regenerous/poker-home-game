@@ -287,6 +287,7 @@ export function startGame(): boolean {
     valueCents: valueCents(c.label, set.unit),
     owned: c.owned,
     included: c.included || (stack[c.id] ?? 0) > 0,
+    weightCg: c.weightCg ?? null,
   }));
   patchGame({
     ...state.game,
@@ -301,6 +302,7 @@ export function startGame(): boolean {
       buyIns: 1,
       countMode: "chips",
       chipCounts: {},
+      chipWeights: {},
       totalCents: 0,
       confirmed: false,
     })),
@@ -368,6 +370,22 @@ export function setChipCount(playerId: string, chipId: string, count: number) {
     players: state.game.players.map((p) =>
       p.id === playerId
         ? { ...p, countMode: "chips", confirmed: false, chipCounts: { ...p.chipCounts, [chipId]: next } }
+        : p,
+    ),
+  });
+}
+
+export function setChipWeight(playerId: string, chipId: string, cg: number) {
+  patchGame({
+    ...state.game,
+    players: state.game.players.map((p) =>
+      p.id === playerId
+        ? {
+            ...p,
+            countMode: "weight",
+            confirmed: false,
+            chipWeights: { ...(p.chipWeights ?? {}), [chipId]: Math.max(0, Math.trunc(cg)) },
+          }
         : p,
     ),
   });
@@ -612,6 +630,7 @@ function blankPlayer(name: string, color: string, paidCash: boolean): GamePlayer
     buyIns: 0,
     countMode: "chips",
     chipCounts: {},
+    chipWeights: {},
     totalCents: 0,
     confirmed: false,
   };
@@ -721,7 +740,11 @@ function migrateRebuys(game: Game): Game {
         buyIns: p.buyIns > 0 ? Math.max(1, p.buyIns - (legacy[p.id] ?? 0)) : p.buyIns,
       }))
     : game.players;
-  return { ...game, rebuys, players };
+  return {
+    ...game,
+    rebuys,
+    players: players.map((p) => ({ ...p, chipWeights: p.chipWeights ?? {} })),
+  };
 }
 
 function isChipSet(value: unknown): value is ChipSet {

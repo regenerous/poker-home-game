@@ -2,7 +2,8 @@ import { useState } from "react";
 import { COLOR_PRESETS, sortedChips, styleFromRim, valueCents, type Chip } from "../lib/chips";
 import { formatMoney } from "../lib/money";
 import { activeSet, addChip, deleteChip, deleteSet, duplicateSet, renameSet, selectSet, setUnit, updateChip, useApp } from "../store";
-import { ChipFace, Nav, Sheet, Toggle } from "../ui";
+import { calibrateWeightCg, formatGrams, parseGramsToCg } from "../lib/weight";
+import { ChipFace, Nav, PlainInput, Sheet, Toggle } from "../ui";
 
 export function ChipsScreen() {
   const app = useApp();
@@ -184,11 +185,68 @@ function ColorCard({ chip, onChange, onDelete }: { chip: Chip; onChange: (partia
           />
         </label>
       </div>
-      <div style={{ textAlign: "right", marginTop: 10 }}>
+      <WeightEditor chip={chip} onChange={onChange} />
+      <div style={{ textAlign: "right", marginTop: 8 }}>
         <button type="button" className="linkish danger" onClick={onDelete}>
           Delete chip
         </button>
       </div>
+    </div>
+  );
+}
+
+function WeightEditor({ chip, onChange }: { chip: Chip; onChange: (partial: Partial<Chip>) => void }) {
+  const [pile, setPile] = useState("20");
+  const [total, setTotal] = useState("");
+  const [draft, setDraft] = useState<string | null>(null);
+  const each = chip.weightCg ? formatGrams(chip.weightCg) : "";
+  return (
+    <div style={{ marginTop: 16 }}>
+      <label>
+        Weight per chip
+        <PlainInput
+          className="plain-field"
+          inputMode="decimal"
+          aria-label={`Weight per ${chip.name} chip in grams`}
+          placeholder="13.50"
+          value={draft ?? each}
+          onFocus={() => setDraft(each)}
+          onBlur={() => setDraft(null)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            if (e.target.value.trim() === "") {
+              onChange({ weightCg: null });
+              return;
+            }
+            const cg = parseGramsToCg(e.target.value);
+            if (cg !== null && cg > 0) onChange({ weightCg: cg });
+          }}
+        />
+      </label>
+      <p className="help">Grams, to 0.01 g. Weigh a pile, not a single chip.</p>
+      <div className="editgrid">
+        <label>
+          Chips on scale
+          <PlainInput className="plain-field" inputMode="numeric" aria-label="Chips on the scale" value={pile} onChange={(e) => setPile(e.target.value.replace(/[^\d]/g, ""))} />
+        </label>
+        <label>
+          Total grams
+          <PlainInput className="plain-field" inputMode="decimal" aria-label="Total weight in grams" placeholder="270.00" value={total} onChange={(e) => setTotal(e.target.value)} />
+        </label>
+      </div>
+      <button
+        type="button"
+        className="btn sec2"
+        style={{ marginTop: 8 }}
+        onClick={() => {
+          const n = Number(pile);
+          const grams = parseGramsToCg(total);
+          const cg = grams === null ? null : calibrateWeightCg(n, grams);
+          if (cg) onChange({ weightCg: cg });
+        }}
+      >
+        Calibrate
+      </button>
     </div>
   );
 }

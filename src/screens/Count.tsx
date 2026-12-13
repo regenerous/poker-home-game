@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { countedCents, playerStackCents, potCents } from "../lib/game";
 import { formatMoney } from "../lib/money";
+import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
 import {
   MISSING_PROXY_MESSAGE,
   PHOTO_TIPS,
@@ -23,12 +24,13 @@ import {
   openSettings,
   setCountMode,
   setCounting,
+  setChipWeight,
   setPlayerPhoto,
   setPlayerTotal,
   useApp,
 } from "../store";
 import type { GamePlayer, SnapChip } from "../types";
-import { Avatar, Check, ChipFace, IconCamera, MoneyField, Nav, Sheet, StepButton, Stepper } from "../ui";
+import { Avatar, Check, ChipFace, IconCamera, MoneyField, Nav, PlainInput, Sheet, StepButton, Stepper } from "../ui";
 
 type Progress = "pending" | "counting" | "done" | "error";
 
@@ -229,11 +231,16 @@ export function CountScreen() {
                 By chips
               </button>
               <button type="button" className={active.countMode === "total" ? "on" : ""} onClick={() => setCountMode(active.id, "total")}>
-                By $ total
+                By $
+              </button>
+              <button type="button" className={active.countMode === "weight" ? "on" : ""} onClick={() => setCountMode(active.id, "weight")}>
+                By weight
               </button>
             </div>
           </div>
-          {active.countMode === "total" ? (
+          {active.countMode === "weight" ? (
+            <WeightCount playerId={active.id} weights={active.chipWeights ?? {}} chips={chips} onChange={setChipWeight} />
+          ) : active.countMode === "total" ? (
             <MoneyField className="total-field" cents={active.totalCents} label={`${active.name} chip total`} onChange={(c) => setPlayerTotal(active.id, c)} max={5000000} />
           ) : (
             chips.map((c) => {
@@ -513,5 +520,81 @@ function Review({
         </button>
       </div>
     </>
+  );
+}
+
+function WeightCount({
+  playerId,
+  weights,
+  chips,
+  onChange,
+}: {
+  playerId: string;
+  weights: Record<string, number>;
+  chips: SnapChip[];
+  onChange: (playerId: string, chipId: string, cg: number) => void;
+}) {
+  return (
+    <div style={{ padding: "0 4px 8px" }}>
+      <p className="note">Weigh one color at a time. Tare the scale with the tray first.</p>
+      {chips.map((c) => {
+        const each = c.weightCg ?? 0;
+        const pile = weights[c.id] ?? 0;
+        const result = each > 0 ? countFromWeight(pile, each) : null;
+        return (
+          <div className="row" key={c.id} style={{ minHeight: 56, padding: "8px 8px" }}>
+            <ChipFace chip={c} size={30} />
+            <div className="grow">
+              <div className="t1" style={{ fontSize: 16 }}>
+                {c.name}
+              </div>
+              {each > 0 ? (
+                <div className={result?.uncertain ? "t2" : "t2"} style={result?.uncertain ? { color: "var(--amber)" } : undefined}>
+                  {pile === 0
+                    ? `${formatGrams(each)} g each`
+                    : result?.uncertain
+                      ? `≈ ${result.count} (check)`
+                      : `${result?.count ?? 0} chips`}
+                </div>
+              ) : (
+                <div className="t2">Add a weight in Chips</div>
+              )}
+            </div>
+            {each > 0 ? (
+              <GramField
+                label={`${c.name} weight in grams`}
+                cg={pile}
+                onChange={(cg) => onChange(playerId, c.id, cg)}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function GramField({ cg, onChange, label }: { cg: number; onChange: (cg: number) => void; label: string }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <PlainInput
+      className="plain-field"
+      style={{ width: 96, textAlign: "right", fontWeight: 700 }}
+      inputMode="decimal"
+      aria-label={label}
+      value={text ?? (cg ? formatGrams(cg) : "")}
+      placeholder="0.00"
+      onFocus={() => setText(cg ? formatGrams(cg) : "")}
+      onBlur={() => setText(null)}
+      onChange={(e) => {
+        setText(e.target.value);
+        if (e.target.value.trim() === "") {
+          onChange(0);
+          return;
+        }
+        const parsed = parseGramsToCg(e.target.value);
+        if (parsed !== null) onChange(parsed);
+      }}
+    />
   );
 }

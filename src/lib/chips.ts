@@ -11,6 +11,8 @@ export type Chip = {
   owned: number;
   /** Included in the starting-stack deal. */
   included: boolean;
+  /** Hundredths of a gram. Null until he weighs the color. */
+  weightCg?: number | null;
 };
 
 export type ChipSet = {

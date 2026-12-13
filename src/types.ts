@@ -19,8 +19,10 @@ export type GamePlayer = {
   paidCash: boolean;
   /** How many buy-ins this player has taken. 0 until the game starts, then at least 1. */
   buyIns: number;
-  countMode: "chips" | "total";
+  countMode: "chips" | "total" | "weight";
   chipCounts: Record<string, number>;
+  /** Pile weight per color, in hundredths of a gram. */
+  chipWeights: Record<string, number>;
   totalCents: number;
   confirmed: boolean;
 };
@@ -35,6 +37,7 @@ export type SnapChip = {
   valueCents: number;
   owned: number;
   included: boolean;
+  weightCg?: number | null;
 };
 
 export type Game = {

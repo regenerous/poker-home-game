@@ -1,5 +1,6 @@
 import { valueCents, type ChipSet } from "./chips";
 import { buildStack } from "./stacks";
+import { countFromWeight } from "./weight";
 import type { Game, GamePlayer, Rebuy, SavedGame, SnapChip } from "../types";
 import type { Seat } from "./settle";
 
@@ -15,6 +16,7 @@ export function activeChips(game: Game, set: ChipSet): SnapChip[] {
     valueCents: valueCents(c.label, set.unit),
     owned: c.owned,
     included: c.included,
+    weightCg: c.weightCg ?? null,
   }));
 }
 
@@ -42,6 +44,13 @@ export function cashCollectedCents(game: Pick<Game, "players" | "buyInCents" | "
 
 export function playerStackCents(player: GamePlayer, chips: SnapChip[]): number {
   if (player.countMode === "total") return Math.max(0, Math.trunc(player.totalCents));
+  if (player.countMode === "weight") {
+    return chips.reduce((sum, c) => {
+      if (!c.weightCg) return sum;
+      const pile = player.chipWeights?.[c.id] ?? 0;
+      return sum + countFromWeight(pile, c.weightCg).count * c.valueCents;
+    }, 0);
+  }
   return chips.reduce((s, c) => s + (player.chipCounts[c.id] ?? 0) * c.valueCents, 0);
 }
 
