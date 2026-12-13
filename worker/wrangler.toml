@@ -1,0 +1,6 @@
+name = "poker-home-game-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# No secrets. The xAI key arrives on each request from the phone.
+# Deploy with: npx wrangler deploy

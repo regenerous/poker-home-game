@@ -1,18 +1,23 @@
 /**
  * Photo chip counting.
  *
- * api.x.ai does not allow browser calls (the CORS preflight is rejected),
- * so the phone posts the picture to this app's own /api/count-chips route.
- * That route forwards it to https://api.x.ai/v1/chat/completions and puts the
- * key from the X-Api-Key header on the upstream request. The key is never
- * written down by the route.
+ * api.x.ai does not allow browser calls (the CORS preflight is rejected).
+ * The phone POSTs the picture to a Cloudflare Worker. The worker reads the
+ * key from X-Api-Key, forwards the JSON body to
+ * https://api.x.ai/v1/chat/completions, and returns that response unchanged.
+ * The key stays on the phone.
  *
  * grok-4.7 accepts images and returns text. Docs:
  * https://docs.grok.com/developers/model-capabilities/legacy/chat-completions
  */
 
 export const GROK_VISION_MODEL = "grok-4.7";
-export const COUNT_PROXY_PATH = "/api/count-chips";
+
+/** Baked in at build time from VITE_PHOTO_PROXY_URL. Empty when unset. */
+export const BUILT_IN_PROXY_URL = (import.meta.env.VITE_PHOTO_PROXY_URL ?? "").trim();
+
+export const MISSING_PROXY_MESSAGE =
+  "Add the photo proxy URL in Settings. Photo counting needs the Cloudflare worker, and it isn't set.";
 
 export type VisionChip = {
   id: string;
@@ -28,7 +33,7 @@ export type ChipCountRead = {
 };
 
 export class VisionError extends Error {
-  code: "nokey" | "network" | "auth" | "api" | "bad";
+  code: "nokey" | "noproxy" | "network" | "auth" | "api" | "bad";
   constructor(code: VisionError["code"], message: string) {
     super(message);
     this.code = code;
@@ -99,42 +104,84 @@ export function parseChipCountResponse(text: string, chips: VisionChip[]): ChipC
   return { counts, notes };
 }
 
+/** A saved URL wins. An empty setting uses the URL baked in at build time. */
+export function effectivePhotoProxy(stored: string | undefined, builtIn = BUILT_IN_PROXY_URL): string {
+  return (stored ?? "").trim() || builtIn.trim();
+}
+
+/**
+ * The worker listens on POST /count-chips. A host pasted as the worker
+ * origin gets that path. A URL that already ends in /count-chips is used
+ * as given.
+ */
+export function resolveCountEndpoint(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  const path = url.pathname.replace(/\/+$/, "");
+  if (!path.endsWith("/count-chips")) url.pathname = `${path}/count-chips`;
+  url.search = "";
+  url.hash = "";
+  return url.toString();
+}
+
+export function buildCountRequest(opts: { endpoint: string; apiKey: string; dataUrl: string; chips: VisionChip[] }) {
+  return {
+    method: "POST" as const,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Api-Key": opts.apiKey.trim(),
+    },
+    body: {
+      model: GROK_VISION_MODEL,
+      temperature: 0,
+      messages: [
+        {
+          role: "system",
+          content: "You count physical poker chips in a photo and reply with JSON only.",
+        },
+        {
+          role: "user",
+          content: [
+            { type: "image_url", image_url: { url: opts.dataUrl, detail: "high" } },
+            { type: "text", text: countPrompt(opts.chips) },
+          ],
+        },
+      ],
+    },
+  };
+}
+
 export async function countChipsFromPhoto(opts: {
   apiKey: string;
   dataUrl: string;
   chips: VisionChip[];
-  /** Override the route. Tests and unusual hosts can point this elsewhere. */
+  /** Saved setting. Empty uses the build-time proxy URL. */
+  proxyUrl?: string;
+  /** Full endpoint, used by tests. Wins over proxyUrl. */
   endpoint?: string;
 }): Promise<ChipCountRead> {
   const key = opts.apiKey.trim();
   if (!key) {
     throw new VisionError("nokey", "Add your xAI API key in Settings. It stays on this phone.");
   }
+  const endpoint = opts.endpoint ?? resolveCountEndpoint(effectivePhotoProxy(opts.proxyUrl));
+  if (!endpoint) {
+    throw new VisionError("noproxy", MISSING_PROXY_MESSAGE);
+  }
+  const request = buildCountRequest({ endpoint, apiKey: key, dataUrl: opts.dataUrl, chips: opts.chips });
   let res: Response;
   try {
-    res = await fetch(opts.endpoint ?? COUNT_PROXY_PATH, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Api-Key": key,
-      },
-      body: JSON.stringify({
-        model: GROK_VISION_MODEL,
-        temperature: 0,
-        messages: [
-          {
-            role: "system",
-            content: "You count physical poker chips in a photo and reply with JSON only.",
-          },
-          {
-            role: "user",
-            content: [
-              { type: "image_url", image_url: { url: opts.dataUrl, detail: "high" } },
-              { type: "text", text: countPrompt(opts.chips) },
-            ],
-          },
-        ],
-      }),
+    res = await fetch(endpoint, {
+      method: request.method,
+      headers: request.headers,
+      body: JSON.stringify(request.body),
     });
   } catch {
     throw new VisionError("network", "Couldn't reach the counter. Check your connection and try again.");

@@ -1,31 +1,14 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
-import type { Connect, Plugin } from "vite";
-import handler from "./api/count-chips.js";
 
-/** The same forwarder Vercel runs, so `npm run dev` can count chips too. */
-function chipProxy(): Plugin {
-  const attach = (middlewares: Connect.Server) => {
-    middlewares.use("/api/count-chips", (req, res) => {
-      void handler(req, res);
-    });
-  };
-  return {
-    name: "chip-count-proxy",
-    configureServer(server) {
-      attach(server.middlewares);
-    },
-    configurePreviewServer(server) {
-      attach(server.middlewares);
-    },
-  };
-}
+/** Project site: https://regenerous.github.io/poker-home-game/ */
+const base = "/poker-home-game/";
 
 export default defineConfig({
+  base,
   plugins: [
     react(),
-    chipProxy(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["apple-touch-icon.png", "icons/*.png", "favicon.ico"],
@@ -36,8 +19,8 @@ export default defineConfig({
         theme_color: "#0d1411",
         background_color: "#0d1411",
         display: "standalone",
-        start_url: "/",
-        scope: "/",
+        start_url: base,
+        scope: base,
         icons: [
           { src: "icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
           { src: "icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
@@ -48,12 +31,6 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
         navigateFallback: "index.html",
-        runtimeCaching: [
-          {
-            urlPattern: ({ url }) => url.pathname.startsWith("/api/"),
-            handler: "NetworkOnly",
-          },
-        ],
       },
     }),
   ],

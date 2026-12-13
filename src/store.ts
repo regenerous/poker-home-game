@@ -120,6 +120,10 @@ export function setApiKey(apiKey: string) {
   patch({ ...state, settings: { ...state.settings, apiKey } });
 }
 
+export function setPhotoProxyUrl(photoProxyUrl: string) {
+  patch({ ...state, settings: { ...state.settings, photoProxyUrl } });
+}
+
 export function setBuyIn(cents: number) {
   patchGame({ ...state.game, buyInCents: clamp(cents, 100, 200_000) });
 }
@@ -542,7 +546,7 @@ export function importBackup(raw: string): boolean {
   const game = isGame(obj.game) ? obj.game : newGame(hostName);
   patch({
     version: 1,
-    settings: { hostName, apiKey: state.settings.apiKey },
+    settings: { hostName, apiKey: state.settings.apiKey, photoProxyUrl: state.settings.photoProxyUrl ?? "" },
     roster,
     sets,
     activeSetId,
@@ -555,7 +559,7 @@ export function importBackup(raw: string): boolean {
 
 export function eraseAll() {
   state = fresh(state.settings.hostName);
-  state = { ...state, settings: { hostName: state.settings.hostName, apiKey: "" } };
+  state = { ...state, settings: { hostName: state.settings.hostName, apiKey: "", photoProxyUrl: "" } };
   extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", historyId: null };
   publish(true);
   showFlash("Everything on this phone was erased");
@@ -651,7 +655,7 @@ function fresh(hostName = "Hugo"): DB {
   const game = newGame(hostName);
   return {
     version: 1,
-    settings: { hostName, apiKey: "" },
+    settings: { hostName, apiKey: "", photoProxyUrl: "" },
     roster: game.players.map((p) => ({ id: uid(), name: p.name, color: p.color, paidCash: p.paidCash })),
     sets: [set],
     activeSetId: set.id,
@@ -666,6 +670,8 @@ function load(): DB {
     if (!raw) return fresh();
     const data = JSON.parse(raw) as Partial<DB>;
     if (data.version !== 1 || !Array.isArray(data.sets) || !data.game || !data.settings) return fresh();
+    data.settings.photoProxyUrl = data.settings.photoProxyUrl ?? "";
+    data.settings.apiKey = data.settings.apiKey ?? "";
     return data as DB;
   } catch {
     return fresh();

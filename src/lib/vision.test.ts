@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countPrompt, parseChipCountResponse, type VisionChip } from "./vision";
+import { buildCountRequest, countPrompt, effectivePhotoProxy, parseChipCountResponse, resolveCountEndpoint, type VisionChip } from "./vision";
 
 const chips: VisionChip[] = [
   { id: "white", name: "White", label: 1, valueCents: 1, rim: "#f2f2ee" },
@@ -36,6 +36,27 @@ describe("photo count parsing", () => {
 
   it("throws a friendly error on garbage", () => {
     expect(() => parseChipCountResponse("I see some chips", chips)).toThrow(/couldn't read/);
+  });
+
+  it("posts the live worker URL with the key in X-Api-Key", () => {
+    const live = "https://poker-home-game-proxy.regenerous.workers.dev/count-chips";
+    expect(effectivePhotoProxy("", live)).toBe(live);
+    expect(effectivePhotoProxy("  https://example.test/count-chips  ", live)).toBe("https://example.test/count-chips");
+    expect(resolveCountEndpoint(live)).toBe(live);
+    expect(resolveCountEndpoint("https://poker-home-game-proxy.regenerous.workers.dev")).toBe(live);
+    expect(resolveCountEndpoint("")).toBeNull();
+
+    const request = buildCountRequest({
+      endpoint: live,
+      apiKey: "test-key",
+      dataUrl: "data:image/jpeg;base64,aaaa",
+      chips,
+    });
+    expect(request.method).toBe("POST");
+    expect(request.headers["X-Api-Key"]).toBe("test-key");
+    expect(request.headers["Content-Type"]).toBe("application/json");
+    expect(request.body.model).toBe("grok-4.7");
+    expect(request.body.messages[1].content[0]).toMatchObject({ type: "image_url" });
   });
 
   it("tells the model the chip set", () => {

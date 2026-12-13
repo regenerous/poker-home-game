@@ -4,6 +4,7 @@ dist
 *.local
 .env
 .env.*
+!.env.production
 .DS_Store
 playwright-report
 test-results

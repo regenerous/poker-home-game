@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { countedCents, playerStackCents, potCents } from "../lib/game";
 import { formatMoney } from "../lib/money";
-import { PHOTO_TIPS, VisionError, countChipsFromPhoto, downscaleImage } from "../lib/vision";
+import { MISSING_PROXY_MESSAGE, PHOTO_TIPS, VisionError, countChipsFromPhoto, downscaleImage, effectivePhotoProxy, resolveCountEndpoint } from "../lib/vision";
 import {
   bumpChip,
   confirmPlayer,
@@ -53,6 +53,7 @@ export function CountScreen() {
       const dataUrl = await downscaleImage(file);
       const read = await countChipsFromPhoto({
         apiKey: app.settings.apiKey,
+        proxyUrl: app.settings.photoProxyUrl,
         dataUrl,
         chips: chips.map((c) => ({ id: c.id, name: c.name, label: c.label, valueCents: c.valueCents, rim: c.rim })),
       });
@@ -206,6 +207,14 @@ export function CountScreen() {
                   type="button"
                   className="btn"
                   onClick={() => {
+                    if (!resolveCountEndpoint(effectivePhotoProxy(app.settings.photoProxyUrl))) {
+                      setPhase({
+                        name: "error",
+                        playerId: phase.playerId,
+                        message: MISSING_PROXY_MESSAGE,
+                      });
+                      return;
+                    }
                     if (!app.settings.apiKey.trim()) {
                       setPhase({
                         name: "error",
@@ -235,7 +244,7 @@ export function CountScreen() {
                 ))}
               </ul>
               <div className="sheet-actions">
-                {!app.settings.apiKey.trim() && (
+                {(!app.settings.apiKey.trim() || !resolveCountEndpoint(effectivePhotoProxy(app.settings.photoProxyUrl))) && (
                   <button
                     type="button"
                     className="btn"

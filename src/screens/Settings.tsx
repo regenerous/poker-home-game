@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { PHOTO_TIPS } from "../lib/vision";
-import { closeSettings, eraseAll, exportBackup, importBackup, setApiKey, setHostName, useApp } from "../store";
+import { BUILT_IN_PROXY_URL, PHOTO_TIPS, effectivePhotoProxy, resolveCountEndpoint } from "../lib/vision";
+import { closeSettings, eraseAll, exportBackup, importBackup, setApiKey, setHostName, setPhotoProxyUrl, useApp } from "../store";
 import { Nav, Sheet } from "../ui";
 
 export function SettingsScreen() {
@@ -40,6 +40,28 @@ export function SettingsScreen() {
 
       <div className="sec">Photo counting</div>
       <label className="field">
+        Photo proxy URL
+        <input
+          className="plain-field"
+          aria-label="Photo proxy URL"
+          inputMode="url"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder={BUILT_IN_PROXY_URL || "https://….workers.dev/count-chips"}
+          value={app.settings.photoProxyUrl || BUILT_IN_PROXY_URL}
+          onChange={(e) => {
+            const next = e.target.value.trim() === BUILT_IN_PROXY_URL ? "" : e.target.value;
+            setPhotoProxyUrl(next);
+          }}
+        />
+      </label>
+      <p className="help">
+        {resolveCountEndpoint(effectivePhotoProxy(app.settings.photoProxyUrl))
+          ? "Photo counts are sent here. The address is filled in from this build, so you can leave it. The xAI key below stays on this phone and is sent only as a header."
+          : "Add the photo proxy URL. Photo counting needs the Cloudflare worker, and it isn't set."}
+      </p>
+      <label className="field">
         xAI API key
         <span className="keyrow">
           <input
@@ -59,7 +81,7 @@ export function SettingsScreen() {
         </span>
       </label>
       <p className="help">
-        The key stays in this phone's storage and is not part of a backup. Photo counts go to this app's /api/count-chips route, which forwards them to api.x.ai and does not store the key. Get a key at console.x.ai.
+        The key stays in this phone's storage and is not part of a backup. Each photo is posted to the proxy with this key in a header. The proxy forwards it to xAI and does not store it. Get a key at console.x.ai.
       </p>
       <ul className="tips">
         {PHOTO_TIPS.map((tip) => (

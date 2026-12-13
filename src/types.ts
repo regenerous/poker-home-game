@@ -76,6 +76,8 @@ export type SavedGame = {
 export type Settings = {
   hostName: string;
   apiKey: string;
+  /** Empty means "use the URL baked in at build time". */
+  photoProxyUrl: string;
 };
 
 export type DB = {
