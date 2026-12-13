@@ -1,16 +1,21 @@
+import { useEffect, useState } from "react";
 import { countedCents, fullBuyIns, playerInCents, potCents, seatsFromGame } from "../lib/game";
 import { Leaderboard } from "./Leaderboard";
+import { FamiliesSheet } from "./Families";
 import { formatMoney, formatSigned } from "../lib/money";
-import { bankPayments, settle, settlementSummary, tablePayments, type Payment } from "../lib/settle";
-import { goToStep, saveGame, showFlash, togglePaidPayment, useApp } from "../store";
+import { bankPayments, familySubtitle, settleWithFamilies, settlementSummary, tablePayments, type FamilyGroup, type Payment } from "../lib/settle";
+import { ensureFamiliesSuggested, goToStep, saveGame, showFlash, togglePaidPayment, useApp } from "../store";
 import { Avatar, Check, Nav, Stepper } from "../ui";
 
 export function SettleScreen() {
   const app = useApp();
   const { game } = app;
   const chips = game.chips ?? [];
+  const [familiesOpen, setFamiliesOpen] = useState(false);
   const seats = seatsFromGame(game, chips);
-  const result = settle(seats);
+  const families = game.families ?? [];
+  const result = settleWithFamilies(seats, families);
+  const even = result.groups.filter((group) => group.even);
   const pot = potCents(game);
   const counted = countedCents(game, chips);
   const balanced = counted === pot;
@@ -18,6 +23,10 @@ export function SettleScreen() {
   const bank = bankPayments(result);
   const cashIn = result.collectedCents + result.receivedCents;
   const cashOut = result.paidOutCents;
+
+  useEffect(() => {
+    ensureFamiliesSuggested();
+  }, []);
 
   async function share() {
     const text = settlementSummary({
@@ -55,6 +64,15 @@ export function SettleScreen() {
       />
       <Stepper step={5} onBack={(n) => n === 4 && goToStep("count")} />
 
+      <button type="button" className="btn sec2" data-testid="group-families" onClick={() => setFamiliesOpen(true)} style={{ margin: "4px 0 12px" }}>
+        {families.length ? `Families · ${families.length}` : "Group into families"}
+      </button>
+      {families.length > 0 && (
+        <p className="help" style={{ marginTop: -4 }}>
+          {families.map((family) => family.name).join(" · ")} settle as one payment each.
+        </p>
+      )}
+
       {balanced ? (
         <div className="banner good">
           <Check />
@@ -69,15 +87,18 @@ export function SettleScreen() {
         </div>
       )}
 
-      {table.length > 0 && (
+      {(table.length > 0 || even.length > 0) && (
         <>
           <div className="sec">
             <span>Players pay each other</span>
             <b className="quiet">no cash</b>
           </div>
           <div className="card">
+            {even.map((group) => (
+              <EvenRow key={group.id} group={group} color={memberColor(group.members[0]?.id, game.players)} />
+            ))}
             {table.map((p) => (
-              <PayRow key={p.id} payment={p} color={colorFor(p, game.players)} paid={!!game.paid[p.id]} subtitle="Fewest payments" onToggle={() => togglePaidPayment(p.id)} />
+              <PayRow key={p.id} payment={p} color={colorFor(p, game.players, result.groups)} paid={!!game.paid[p.id]} subtitle={subtitleFor(p, seats, result.groups)} onToggle={() => togglePaidPayment(p.id)} />
             ))}
           </div>
         </>
@@ -92,10 +113,10 @@ export function SettleScreen() {
           <PayRow
             key={p.id}
             payment={p}
-            color={colorFor(p, game.players)}
+            color={colorFor(p, game.players, result.groups)}
             paid={!!game.paid[p.id]}
             accent={p.kind === "cash-out"}
-            subtitle={subtitleFor(p, seats)}
+            subtitle={subtitleFor(p, seats, result.groups)}
             onToggle={() => togglePaidPayment(p.id)}
           />
         ))}
@@ -137,11 +158,17 @@ export function SettleScreen() {
           Save Game to Standings
         </button>
       </div>
+      {familiesOpen && (
+        <FamiliesSheet players={game.players} families={families} saved={app.rosterFamilies} onClose={() => setFamiliesOpen(false)} />
+      )}
     </>
   );
 }
 
-function subtitleFor(p: Payment, seats: { id: string; buyInCents: number; finalCents: number }[]): string {
+function subtitleFor(p: Payment, seats: { id: string; buyInCents: number; finalCents: number }[], groups: FamilyGroup[]): string {
+  const group = groups.find((item) => item.id === p.fromId || item.id === p.toId);
+  if (group) return familySubtitle(group);
+  if (p.kind === "table") return "Fewest payments";
   if (p.kind === "cash-out") {
     const seat = seats.find((s) => s.id === p.toId);
     return `Chips ${formatMoney(p.amountCents)} · paid in ${formatMoney(seat?.buyInCents ?? 0)}`;
@@ -150,9 +177,30 @@ function subtitleFor(p: Payment, seats: { id: string; buyInCents: number; finalC
   return "Owes the bank";
 }
 
-function colorFor(payment: Payment, players: { id: string; color: string }[]): string {
+function colorFor(payment: Payment, players: { id: string; color: string }[], groups: FamilyGroup[]): string {
   const id = payment.fromId === "bank" ? payment.toId : payment.fromId;
+  return memberColor(groups.find((group) => group.id === id)?.members[0]?.id ?? id, players);
+}
+
+function memberColor(id: string | undefined, players: { id: string; color: string }[]): string {
   return players.find((p) => p.id === id)?.color ?? "#8ea59b";
+}
+
+function EvenRow({ group, color }: { group: FamilyGroup; color: string }) {
+  return (
+    <div className="row" style={{ minHeight: 64 }}>
+      <Avatar name={group.name} color={color} />
+      <div className="grow">
+        <div className="t1" style={{ fontSize: 16.5 }}>
+          {group.name}
+        </div>
+        <div className="t2">{familySubtitle(group)}</div>
+      </div>
+      <div className="money" style={{ fontWeight: 800, color: "var(--acc)" }}>
+        Even
+      </div>
+    </div>
+  );
 }
 
 function PayRow({
@@ -175,7 +223,7 @@ function PayRow({
     <div className="row" style={{ minHeight: 64 }}>
       <Avatar name={who} color={color} />
       <div className="grow">
-        <div className="t1" style={{ fontSize: 16.5 }}>
+        <div className="t1" style={{ fontSize: 16.5, whiteSpace: "normal" }}>
           <b>{payment.fromName}</b> pays <b>{payment.toName}</b>
         </div>
         <div className="t2 money">{subtitle}</div>

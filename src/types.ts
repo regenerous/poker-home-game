@@ -12,6 +12,20 @@ export type RosterPlayer = {
   paidCash: boolean;
 };
 
+/** A household remembered on the roster, matched by name from game to game. */
+export type RosterFamily = {
+  id: string;
+  name: string;
+  memberNames: string[];
+};
+
+/** The grouping used for one game. Member ids are that game's player ids. */
+export type GameFamily = {
+  id: string;
+  name: string;
+  memberIds: string[];
+};
+
 export type GamePlayer = {
   id: string;
   name: string;
@@ -70,6 +84,8 @@ export type Game = {
   endedAt?: string | null;
   /** Colors added during the count that were not in the starting stack. Kept for every player tonight. */
   extraColorIds?: string[];
+  /** Undefined until settle suggests a grouping. An empty list means they settle individually. */
+  families?: GameFamily[];
 };
 
 export type SavedGame = {
@@ -92,6 +108,7 @@ export type SavedGame = {
   }[];
   startedAt?: string | null;
   endedAt?: string | null;
+  families?: GameFamily[];
 };
 
 export type Rebuy = {
@@ -109,6 +126,7 @@ export type DB = {
   version: 1;
   settings: Settings;
   roster: RosterPlayer[];
+  rosterFamilies: RosterFamily[];
   sets: ChipSet[];
   activeSetId: string;
   game: Game;

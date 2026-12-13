@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankPayments, netCents, paymentLine, settle, settlementSummary, tablePayments, type Seat } from "./settle";
+import { bankPayments, familySubtitle, netCents, paymentLine, settle, settleWithFamilies, settlementSummary, tablePayments, type Family, type Seat } from "./settle";
 
 /**
  * The approved night:
@@ -164,5 +164,95 @@ describe("settlement", () => {
     expect(tablePayments(result).every((p) => p.toName === "Ann")).toBe(true);
     const moved = tablePayments(result).reduce((s, p) => s + p.amountCents, 0);
     expect(moved).toBe(3000);
+  });
+});
+
+const SMITH: Family = { id: "smith", name: "Smith family", memberIds: ["mom", "dad"] };
+
+describe("family settlement", () => {
+  it("sums a family of winners and losers into one payment", () => {
+    const seats: Seat[] = [
+      { id: "mom", name: "Mom", paidCash: false, buyInCents: 2000, finalCents: 3000 },
+      { id: "dad", name: "Dad", paidCash: false, buyInCents: 2000, finalCents: 1500 },
+      { id: "hugo", name: "Hugo", paidCash: false, buyInCents: 2000, finalCents: 1500 },
+    ];
+    const result = settleWithFamilies(seats, [SMITH]);
+    expect(tablePayments(result).map(paymentLine)).toEqual(["Hugo pays Smith family $5.00"]);
+    expect(bankPayments(result)).toEqual([]);
+    expect(result.bankDeltaCents).toBe(0);
+    expect(result.nets.reduce((s, n) => s + n.netCents, 0)).toBe(0);
+    expect(result.groups[0].even).toBe(false);
+    expect(familySubtitle(result.groups[0])).toBe("Mom +$10.00, Dad \u2212$5.00 = +$5.00");
+    expect(settlementSummary({ buyInCents: 2000, sbCents: 10, bbCents: 25, settlement: result })).toContain(
+      "Mom +$10.00, Dad \u2212$5.00 = +$5.00",
+    );
+  });
+
+  it("pays a family that entirely wins with one transfer", () => {
+    const seats: Seat[] = [
+      { id: "mom", name: "Mom", paidCash: false, buyInCents: 2000, finalCents: 3000 },
+      { id: "dad", name: "Dad", paidCash: false, buyInCents: 2000, finalCents: 2500 },
+      { id: "hugo", name: "Hugo", paidCash: false, buyInCents: 2000, finalCents: 500 },
+    ];
+    const result = settleWithFamilies(seats, [SMITH]);
+    expect(tablePayments(result).map(paymentLine)).toEqual(["Hugo pays Smith family $15.00"]);
+    expect(result.bankDeltaCents).toBe(0);
+    expect(familySubtitle(result.groups[0])).toBe("Mom +$10.00, Dad +$5.00 = +$15.00");
+  });
+
+  it("nets mixed cash and book members into one bank payment", () => {
+    // Mom +$10 book, Dad −$5 book, Sam −$2 cash (put $20 in, holds $18).
+    // Family net +$3. The bank already holds Sam's $20 and owes the household
+    // $23: Sam's chips plus the family's $3 win. Hugo, down $3, pays the bank.
+    const seats: Seat[] = [
+      { id: "mom", name: "Mom", paidCash: false, buyInCents: 2000, finalCents: 3000 },
+      { id: "dad", name: "Dad", paidCash: false, buyInCents: 2000, finalCents: 1500 },
+      { id: "sam", name: "Sam", paidCash: true, buyInCents: 2000, finalCents: 1800 },
+      { id: "hugo", name: "Hugo", paidCash: false, buyInCents: 2000, finalCents: 1700 },
+    ];
+    const result = settleWithFamilies(seats, [{ id: "smith", name: "Smith family", memberIds: ["mom", "dad", "sam"] }]);
+    expect(result.payments.map(paymentLine)).toEqual([
+      "Hugo pays Bank $3.00",
+      "Bank pays Smith family $23.00 cash",
+    ]);
+    expect(result.payments.some((p) => /Mom|Dad|Sam/.test(p.fromName) || /Mom|Dad|Sam/.test(p.toName))).toBe(false);
+    expect(result.bankDeltaCents).toBe(0);
+    expect(result.collectedCents + result.receivedCents).toBe(result.paidOutCents);
+    expect(result.nets.reduce((s, n) => s + n.netCents, 0)).toBe(0);
+    expect(familySubtitle(result.groups[0])).toBe("Mom +$10.00, Dad \u2212$5.00, Sam \u2212$2.00 = +$3.00");
+  });
+
+  it("charges a mixed family only what the prepaid cash does not cover", () => {
+    // Mom −$30 book, Sam +$5 cash (put $20 in, holds $25). Family net −$25.
+    // $20 is already in the bank, so the family pays $5 and the bank pays Hugo the rest.
+    const seats: Seat[] = [
+      { id: "mom", name: "Mom", paidCash: false, buyInCents: 4000, finalCents: 1000 },
+      { id: "sam", name: "Sam", paidCash: true, buyInCents: 2000, finalCents: 2500 },
+      { id: "hugo", name: "Hugo", paidCash: false, buyInCents: 2000, finalCents: 4500 },
+    ];
+    const result = settleWithFamilies(seats, [{ id: "smith", name: "Smith family", memberIds: ["mom", "sam"] }]);
+    expect(result.payments.map(paymentLine)).toEqual([
+      "Bank pays Hugo $20.00",
+      "Smith family pays Hugo $5.00",
+    ]);
+    expect(result.bankDeltaCents).toBe(0);
+    expect(result.nets.reduce((s, n) => s + n.netCents, 0)).toBe(0);
+    expect(familySubtitle(result.groups[0])).toContain("already in the bank");
+  });
+
+  it("shows Even and no payment when a family nets to zero", () => {
+    const seats: Seat[] = [
+      { id: "mom", name: "Mom", paidCash: false, buyInCents: 2000, finalCents: 3000 },
+      { id: "dad", name: "Dad", paidCash: false, buyInCents: 2000, finalCents: 1000 },
+      { id: "hugo", name: "Hugo", paidCash: false, buyInCents: 2000, finalCents: 2000 },
+    ];
+    const result = settleWithFamilies(seats, [SMITH]);
+    expect(result.payments).toEqual([]);
+    expect(result.groups[0].even).toBe(true);
+    expect(result.groups[0].netCents).toBe(0);
+    expect(result.bankDeltaCents).toBe(0);
+    const summary = settlementSummary({ buyInCents: 2000, sbCents: 10, bbCents: 25, settlement: result });
+    expect(summary).toContain("Smith family · Even");
+    expect(summary).toContain("Mom +$10.00, Dad \u2212$10.00 = $0.00");
   });
 });

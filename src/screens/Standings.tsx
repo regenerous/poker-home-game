@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { seatsFromSaved } from "../lib/game";
 import { formatMoney, formatSigned } from "../lib/money";
-import { settle } from "../lib/settle";
+import { familySubtitle, settleWithFamilies } from "../lib/settle";
 import { averageCents, formatWhen, standings } from "../lib/standings";
 import { Leaderboard } from "./Leaderboard";
 import { closeHistory, deleteHistory, openHistory, openSettings, setStandingsTab, useApp } from "../store";
@@ -154,7 +154,7 @@ export function HistoryScreen({ id }: { id: string }) {
 }
 
 function GameSummary({ game }: { game: SavedGame }) {
-  const result = settle(seatsFromSaved(game));
+  const result = settleWithFamilies(seatsFromSaved(game), game.families ?? []);
   return (
     <>
       <div style={{ marginTop: 12 }}>
@@ -176,17 +176,35 @@ function GameSummary({ game }: { game: SavedGame }) {
       </div>
       <div className="sec">Settlement</div>
       <div className="card">
-        {result.payments.map((p) => (
-          <div className="row" key={p.id} style={{ minHeight: 48 }}>
-            <div className="grow t1" style={{ fontSize: 16 }}>
-              {p.fromName} pays {p.toName}
-              {p.kind === "cash-out" ? " cash" : ""}
+        {result.groups
+          .filter((group) => group.even)
+          .map((group) => (
+            <div className="row" key={group.id} style={{ minHeight: 48 }}>
+              <div className="grow">
+                <div className="t1" style={{ fontSize: 16 }}>
+                  {group.name} · Even
+                </div>
+                <div className="t2">{familySubtitle(group)}</div>
+              </div>
             </div>
-            <div className="money" style={{ fontWeight: 800 }}>
-              {formatMoney(p.amountCents)}
+          ))}
+        {result.payments.map((p) => {
+          const group = result.groups.find((item) => item.id === p.fromId || item.id === p.toId);
+          return (
+            <div className="row" key={p.id} style={{ minHeight: 48 }}>
+              <div className="grow">
+                <div className="t1" style={{ fontSize: 16 }}>
+                  {p.fromName} pays {p.toName}
+                  {p.kind === "cash-out" ? " cash" : ""}
+                </div>
+                {group && <div className="t2">{familySubtitle(group)}</div>}
+              </div>
+              <div className="money" style={{ fontWeight: 800 }}>
+                {formatMoney(p.amountCents)}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
         {result.payments.length === 0 && (
           <div className="row">
             <div className="t2">Everyone broke even.</div>

@@ -3,7 +3,7 @@ import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/ch
 import { activeChips, dollarsForTotalMode, isCashedOut, planRebuy, savedPlayers, stackInputKey } from "./lib/game";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
-import type { DB, Game, GamePlayer, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
+import type { DB, Game, GameFamily, GamePlayer, RosterFamily, RosterPlayer, SavedGame, Settings, SnapChip, Step, Tab } from "./types";
 
 const KEY = "homegame.v1";
 
@@ -485,7 +485,29 @@ export function confirmPlayer(id: string) {
 }
 
 export function openSettle() {
-  patchGame({ ...state.game, step: "settle" });
+  patchGame({ ...state.game, step: "settle", families: state.game.families ?? suggestFamilies(state.rosterFamilies, state.game.players) });
+}
+
+/** First visit to settle fills families from the roster. Later visits keep the host's edits. */
+export function ensureFamiliesSuggested() {
+  if (state.game.families) return;
+  patchGame({ ...state.game, families: suggestFamilies(state.rosterFamilies, state.game.players) });
+}
+
+export function setFamilies(families: GameFamily[]) {
+  patch({
+    ...state,
+    rosterFamilies: syncRosterFamilies(state.rosterFamilies, families, state.game.players),
+    game: { ...state.game, families },
+  });
+}
+
+/** Apply or clear the remembered grouping for this game, without forgetting it. */
+export function useSavedFamilies(on: boolean) {
+  patchGame({
+    ...state.game,
+    families: on ? suggestFamilies(state.rosterFamilies, state.game.players) : [],
+  });
 }
 
 export function togglePaidPayment(id: string) {
@@ -504,6 +526,7 @@ export function saveGame() {
     startedAt: state.game.startedAt ?? null,
     endedAt,
     players,
+    families: state.game.families ?? [],
   };
   let roster = state.roster;
   for (const p of state.game.players) roster = upsertRoster(roster, p);
@@ -598,6 +621,7 @@ export function exportBackup(): string {
     exportedAt: new Date().toISOString(),
     hostName: state.settings.hostName,
     roster: state.roster,
+    rosterFamilies: state.rosterFamilies,
     sets: state.sets,
     activeSetId: state.activeSetId,
     history: state.history,
@@ -634,6 +658,7 @@ export function importBackup(raw: string): boolean {
   }
   const history = obj.history.filter(isSavedGame);
   const roster = Array.isArray(obj.roster) ? obj.roster.filter(isRoster) : [];
+  const rosterFamilies = Array.isArray(obj.rosterFamilies) ? obj.rosterFamilies.filter(isRosterFamily) : [];
   const hostName = typeof obj.hostName === "string" && obj.hostName.trim() ? obj.hostName.trim().slice(0, 24) : state.settings.hostName;
   const activeSetId = sets.some((s) => s.id === obj.activeSetId) ? (obj.activeSetId as string) : sets[0].id;
   const game = isGame(obj.game) ? obj.game : newGame(hostName);
@@ -641,6 +666,7 @@ export function importBackup(raw: string): boolean {
     version: 1,
     settings: { hostName },
     roster,
+    rosterFamilies,
     sets,
     activeSetId,
     history,
@@ -746,6 +772,7 @@ function fresh(hostName = "Hugo"): DB {
     version: 1,
     settings: { hostName },
     roster: game.players.map((p) => ({ id: uid(), name: p.name, color: p.color, paidCash: p.paidCash })),
+    rosterFamilies: [],
     sets: [set],
     activeSetId: set.id,
     game,
@@ -764,6 +791,7 @@ function load(): DB {
     data.settings = { hostName: stored.hostName || "Hugo" };
     data.game = migrateRebuys(data.game as Game);
     const db = data as DB;
+    db.rosterFamilies = Array.isArray(db.rosterFamilies) ? db.rosterFamilies.filter(isRosterFamily) : [];
     if (dropKey) {
       try {
         localStorage.setItem(KEY, JSON.stringify(db));
@@ -822,6 +850,41 @@ function isChipSet(value: unknown): value is ChipSet {
   if (!value || typeof value !== "object") return false;
   const set = value as ChipSet;
   return typeof set.id === "string" && typeof set.name === "string" && (set.unit === "cents" || set.unit === "dollars") && Array.isArray(set.chips);
+}
+
+function suggestFamilies(saved: RosterFamily[], players: GamePlayer[]): GameFamily[] {
+  return saved.flatMap((family) => {
+    const memberIds = players
+      .filter((player) => family.memberNames.some((name) => name.toLowerCase() === player.name.toLowerCase()))
+      .map((player) => player.id);
+    return memberIds.length >= 2 ? [{ id: family.id, name: family.name, memberIds }] : [];
+  });
+}
+
+function syncRosterFamilies(existing: RosterFamily[], families: GameFamily[], players: GamePlayer[]): RosterFamily[] {
+  const seated = new Set(players.map((player) => player.name.toLowerCase()));
+  const kept = existing.filter((family) => {
+    const names = family.memberNames.map((name) => name.toLowerCase());
+    const present = names.filter((name) => seated.has(name)).length;
+    return present === 0 || present < names.length;
+  });
+  const next = families
+    .filter((family) => family.memberIds.length >= 2)
+    .map((family) => ({
+      id: family.id,
+      name: family.name.trim() || "Family",
+      memberNames: family.memberIds
+        .map((id) => players.find((player) => player.id === id)?.name)
+        .filter((name): name is string => !!name),
+    }))
+    .filter((family) => family.memberNames.length >= 2);
+  return [...kept, ...next];
+}
+
+function isRosterFamily(value: unknown): value is RosterFamily {
+  if (!value || typeof value !== "object") return false;
+  const family = value as RosterFamily;
+  return typeof family.id === "string" && typeof family.name === "string" && Array.isArray(family.memberNames) && family.memberNames.every((name) => typeof name === "string");
 }
 
 function isRoster(value: unknown): value is RosterPlayer {

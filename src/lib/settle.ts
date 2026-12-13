@@ -44,6 +44,24 @@ export type Seat = {
   finalCents: number;
 };
 
+/** Players who settle as one party. Member ids are seat ids for this game. */
+export type Family = {
+  id: string;
+  name: string;
+  memberIds: string[];
+};
+
+export type FamilyGroup = {
+  id: string;
+  name: string;
+  netCents: number;
+  members: { id: string; name: string; netCents: number; paidCash: boolean }[];
+  /** No cash has to move for this family. */
+  even: boolean;
+  /** Cash buy-ins already in the bank when the family still owes more than that. */
+  prepaidCents: number;
+};
+
 export type PaymentKind = "table" | "cash-out" | "bank";
 
 export type Payment = {
@@ -70,6 +88,8 @@ export type Settlement = {
    */
   bankDeltaCents: number;
   nets: { id: string; name: string; netCents: number; paidCash: boolean }[];
+  /** Families of two or more. Individuals are not listed here. */
+  groups: FamilyGroup[];
   /** Cash players who finished with no chips. The bank keeps their buy-in. */
   bustedCash: { id: string; name: string; buyInCents: number }[];
 };
@@ -80,32 +100,62 @@ export function netCents(seat: Pick<Seat, "buyInCents" | "finalCents">): number 
   return seat.finalCents - seat.buyInCents;
 }
 
+type Party = {
+  id: string;
+  name: string;
+  paidCash: boolean;
+  /** Amount the book algorithm should settle. Equals the game net, except a mixed family that still owes: they only pay what the prepaid cash doesn't cover. */
+  flowCents: number;
+  netCents: number;
+  collectedCents: number;
+  /** What the bank pays this party now. Cash parties only. */
+  payoutCents: number;
+  members: FamilyGroup["members"];
+  prepaidCents: number;
+};
+
 export function settle(seats: Seat[]): Settlement {
+  return settleWithFamilies(seats, []);
+}
+
+/**
+ * Same settlement as `settle`, after collapsing each family into one party.
+ *
+ * A family of book players is one book party whose net is the sum, so the
+ * fewest-payment pass treats them as a single person.
+ *
+ * A family that paid any cash up front is one cash party when the bank owes
+ * them (chip stacks plus book wins, minus book losses). The bank pays that
+ * once. When they still owe after the cash already in the drawer, they are a
+ * book party for the remainder only, and the prepaid buy-ins stay in the bank.
+ * Either way the family has one payment, and the drawer still balances.
+ */
+export function settleWithFamilies(seats: Seat[], families: Family[]): Settlement {
   const nets = seats.map((s) => ({
     id: s.id,
     name: s.name,
     netCents: netCents(s),
     paidCash: s.paidCash,
   }));
+  const parties = buildParties(seats, families);
+  const book = parties.filter((p) => !p.paidCash);
+  const cash = parties.filter((p) => p.paidCash);
+  const bookNet = book.reduce((s, p) => s + p.flowCents, 0);
 
-  const cash = seats.filter((s) => s.paidCash);
-  const book = seats.filter((s) => !s.paidCash);
-  const bookNet = book.reduce((s, p) => s + netCents(p), 0);
-
-  const parties: { id: string; name: string; netCents: number }[] = book.map((p) => ({
+  const flowParties: { id: string; name: string; netCents: number }[] = book.map((p) => ({
     id: p.id,
     name: p.name,
-    netCents: netCents(p),
+    netCents: p.flowCents,
   }));
   // The bank joins the non-cash table only for the amount the groups don't
   // offset. A zero target would add no payments, so we still include it when
   // the book doesn't balance internally — including an all-cash or all-book
   // game whose chip count is off.
   if (bookNet !== 0 || book.length === 0) {
-    parties.push({ id: BANK, name: "Bank", netCents: -bookNet });
+    flowParties.push({ id: BANK, name: "Bank", netCents: -bookNet });
   }
 
-  const flow = minCashFlow(parties);
+  const flow = minCashFlow(flowParties);
   const payments: Payment[] = [];
 
   flow.forEach((p, index) => {
@@ -118,29 +168,47 @@ export function settle(seats: Seat[]): Settlement {
   });
 
   const bustedCash: Settlement["bustedCash"] = [];
-  for (const seat of cash) {
-    if (seat.finalCents > 0) {
+  for (const party of cash) {
+    if (party.payoutCents > 0) {
       payments.push({
-        id: `cash-out:${seat.id}`,
+        id: `cash-out:${party.id}`,
         kind: "cash-out",
         fromId: BANK,
-        toId: seat.id,
+        toId: party.id,
         fromName: "Bank",
-        toName: seat.name,
-        amountCents: seat.finalCents,
+        toName: party.name,
+        amountCents: party.payoutCents,
       });
-    } else if (seat.buyInCents > 0) {
-      bustedCash.push({ id: seat.id, name: seat.name, buyInCents: seat.buyInCents });
+    } else if (party.collectedCents > 0) {
+      bustedCash.push({ id: party.id, name: party.name, buyInCents: party.collectedCents });
     }
   }
 
-  const collectedCents = cash.reduce((s, p) => s + p.buyInCents, 0);
+  const collectedCents = parties.reduce((s, p) => s + p.collectedCents, 0);
   const receivedCents = payments
     .filter((p) => p.toId === BANK)
     .reduce((s, p) => s + p.amountCents, 0);
   const paidOutCents = payments
     .filter((p) => p.fromId === BANK)
     .reduce((s, p) => s + p.amountCents, 0);
+
+  const involved = new Set<string>();
+  for (const payment of payments) {
+    involved.add(payment.fromId);
+    involved.add(payment.toId);
+  }
+  for (const busted of bustedCash) involved.add(busted.id);
+
+  const groups: FamilyGroup[] = parties
+    .filter((p) => p.members.length > 1)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      netCents: p.netCents,
+      members: p.members,
+      even: !involved.has(p.id),
+      prepaidCents: p.prepaidCents,
+    }));
 
   return {
     payments,
@@ -149,8 +217,79 @@ export function settle(seats: Seat[]): Settlement {
     receivedCents,
     bankDeltaCents: collectedCents + receivedCents - paidOutCents,
     nets,
+    groups,
     bustedCash,
   };
+}
+
+function buildParties(seats: Seat[], families: Family[]): Party[] {
+  const byId = new Map(seats.map((seat) => [seat.id, seat]));
+  const used = new Set<string>();
+  const parties: Party[] = [];
+  for (const family of families) {
+    const members: Seat[] = [];
+    for (const id of family.memberIds) {
+      const seat = byId.get(id);
+      if (!seat || used.has(seat.id)) continue;
+      members.push(seat);
+    }
+    if (members.length < 2) continue;
+    for (const seat of members) used.add(seat.id);
+    parties.push(partyFrom(family.id, family.name.trim() || "Family", members));
+  }
+  for (const seat of seats) {
+    if (!used.has(seat.id)) parties.push(partyFrom(seat.id, seat.name, [seat]));
+  }
+  return parties;
+}
+
+function partyFrom(id: string, name: string, members: Seat[]): Party {
+  const cash = members.filter((m) => m.paidCash);
+  const book = members.filter((m) => !m.paidCash);
+  const net = members.reduce((s, m) => s + netCents(m), 0);
+  const cashBuyIns = cash.reduce((s, m) => s + m.buyInCents, 0);
+  const cashFinals = cash.reduce((s, m) => s + m.finalCents, 0);
+  const bookNet = book.reduce((s, m) => s + netCents(m), 0);
+  const view = members.map((m) => ({ id: m.id, name: m.name, netCents: netCents(m), paidCash: m.paidCash }));
+  // Cash still to move tonight: book players settle their whole net now, and
+  // cash players are owed the chips they still hold (the buy-in is already in).
+  const due = bookNet + cashFinals;
+  if (cash.length === 0) {
+    return { id, name, paidCash: false, flowCents: net, netCents: net, collectedCents: 0, payoutCents: 0, members: view, prepaidCents: 0 };
+  }
+  if (book.length === 0 || due >= 0) {
+    const payout = book.length === 0 ? cashFinals : due;
+    return {
+      id,
+      name,
+      paidCash: true,
+      flowCents: net,
+      netCents: net,
+      collectedCents: cashBuyIns,
+      payoutCents: payout,
+      members: view,
+      prepaidCents: 0,
+    };
+  }
+  return {
+    id,
+    name,
+    paidCash: false,
+    flowCents: due,
+    netCents: net,
+    collectedCents: cashBuyIns,
+    payoutCents: 0,
+    members: view,
+    prepaidCents: cashBuyIns,
+  };
+}
+
+/** "Mom +$10.00, Dad −$5.00 = +$5.00" */
+export function familySubtitle(group: FamilyGroup): string {
+  const bits = group.members.map((m) => `${m.name} ${formatSigned(m.netCents)}`).join(", ");
+  const line = `${bits} = ${formatSigned(group.netCents)}`;
+  if (group.prepaidCents > 0) return `${line} · ${formatMoney(group.prepaidCents)} already in the bank`;
+  return line;
 }
 
 /**
@@ -215,15 +354,31 @@ export function settlementSummary(opts: {
     `Buy-in ${formatMoney(opts.buyInCents)} · Blinds ${formatMoney(opts.sbCents)}/${formatMoney(opts.bbCents)}`,
     "",
   ].filter((l, i) => i !== 1 || l);
-  if (!s.payments.length) lines.push("Everyone broke even.");
-  for (const p of s.payments) lines.push(paymentLine(p));
+  if (!s.payments.length && !s.groups.some((g) => g.even)) lines.push("Everyone broke even.");
+  for (const p of s.payments) {
+    lines.push(paymentLine(p));
+    for (const group of groupsOnPayment(s, p)) lines.push(`  ${familySubtitle(group)}`);
+  }
   for (const b of s.bustedCash) {
     lines.push(`${b.name} cashed out $0.00 — the bank keeps the ${formatMoney(b.buyInCents)} buy-in.`);
   }
+  for (const group of s.groups) {
+    if (!group.even) continue;
+    lines.push(`${group.name} · Even`);
+    lines.push(`  ${familySubtitle(group)}`);
+  }
   lines.push("");
-  for (const n of s.nets) lines.push(`${n.name} ${formatSigned(n.netCents)}`);
+  const grouped = new Set(s.groups.flatMap((g) => g.members.map((m) => m.id)));
+  for (const group of s.groups) lines.push(`${group.name} ${formatSigned(group.netCents)}`);
+  for (const n of s.nets) {
+    if (!grouped.has(n.id)) lines.push(`${n.name} ${formatSigned(n.netCents)}`);
+  }
   lines.push("");
   if (s.bankDeltaCents === 0) lines.push("Bank even");
   else lines.push(`Bank ${formatSigned(s.bankDeltaCents)} (chip count is off)`);
   return lines.join("\n");
+}
+
+function groupsOnPayment(s: Settlement, payment: Payment): FamilyGroup[] {
+  return s.groups.filter((g) => g.id === payment.fromId || g.id === payment.toId);
 }
