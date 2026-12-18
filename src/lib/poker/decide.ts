@@ -1,5 +1,6 @@
 import { formatChips } from "./blinds";
 import { cardKey, rankValue, type Card } from "./cards";
+import { handCode, rangeTier } from "./ranges";
 import { readDraw, type DrawRead } from "./draws";
 import { deckLeft, evaluate, evaluateScore, handName, type HandValue } from "./eval";
 
@@ -107,11 +108,10 @@ export function decide(input: DecideInput): Decision {
   const equity = winEquity(hole, board.slice(0, 5), opponents, seed, opponents >= 6 ? 1000 : 1600);
   const draw = input.street === "preflop" ? emptyDraw() : readDraw(hole, board.slice(0, 5));
   const madeValue = board.length >= 3 ? evaluate([...hole, ...board.slice(0, 5)]) : null;
-  const made = madeValue && madeValue.cat >= 1 ? handName(madeValue).toLowerCase() : null;
-  const useHit = !!draw.label && draw.hit > 0;
-  const barValue = useHit ? draw.hit : equity;
-  const metric = Math.max(equity, useHit ? draw.hit : 0);
-  const barLabel = useHit && draw.label ? `Chance to hit ${draw.label.replace(" draw", "").toLowerCase()}` : "Your win";
+  const made = madeValue ? handName(madeValue).toLowerCase() : null;
+  const metric = Math.max(equity, draw.hit);
+  const barValue = equity;
+  const barLabel = "Your win";
 
   if (input.street === "preflop") {
     return preflop({ input, hole, pot, toCall, needed, equity, bb, active, barLabel, barValue, metric });
@@ -196,65 +196,83 @@ function preflop(args: {
   barValue: number;
   metric: number;
 }): Decision {
-  const { input, hole, pot, toCall, needed, equity, bb, active, barLabel, barValue, metric } = args;
+  const { input, hole, pot, toCall, needed, equity, bb, active, barLabel, barValue } = args;
   const label = holeWords(hole);
   const where = `${input.position} with ${active} player${active === 1 ? "" : "s"} still in`;
+  const tier = rangeTier(hole, input.position, active);
+  const ahead = pricedIn(equity, needed);
+  const cheapPrice = toCall === 0 || percent(needed) <= 28 || (bb > 0 && toCall <= bb);
   const base = { input, equity, needed, hit: 0, outs: 0, draw: null, made: null, barLabel, barValue, active };
+  const price = priceLine(pot, toCall, needed);
+
   if (toCall === 0) {
-    if (inRange(hole, openRange(input.position, active))) {
+    if (tier === "raise") {
       const amount = openSize(pot, bb);
       return ready({
         ...base,
         action: "RAISE",
         amountCents: amount,
         cheap: false,
-        detail: `${label} is a raise from the ${where}. You win about ${pct(equity)} of the time against random hands. Raise to ${formatChips(amount)}.`,
+        detail: `${label} is in the raising range from the ${where}. You win about ${pct(equity)} against random hands. Raise to ${formatChips(amount)}.`,
       });
     }
     return ready({
       ...base,
       action: "CHECK",
       amountCents: 0,
-      cheap: false,
-      detail: `${label} is too weak to raise from the ${where}. Check if it is free. Fold if someone bets and the price is not tiny.`,
+      cheap: tier === "cheap",
+      detail:
+        tier === "cheap"
+          ? `${label} is playable from the ${where} when it is cheap. Nothing to call, so check.`
+          : `${label} is not a raise from the ${where}. Check while it is free.`,
     });
   }
-  const price = priceLine(pot, toCall, needed);
-  if (inRange(hole, THREE_BET) && metric + 0.005 >= needed) {
+
+  if (tier === "raise" && cheapPrice && !premium(hole)) {
+    return ready({
+      ...base,
+      action: "CALL",
+      amountCents: toCall,
+      cheap: false,
+      detail: `${price} ${label} is in the raising range from the ${where}, and you win about ${pct(equity)}, ahead of the ${pct(needed)} you need. The price is small enough to call.`,
+    });
+  }
+  if (tier === "raise" && cheapPrice) {
+    const amount = openSize(pot, bb);
+    return ready({
+      ...base,
+      action: "RAISE",
+      amountCents: amount,
+      cheap: false,
+      detail: `${price} ${label} is a raise from the ${where}, and you win about ${pct(equity)}, which clears that price. Raise to ${formatChips(amount)}.`,
+    });
+  }
+  if (tier === "raise" && ahead && premium(hole)) {
     const amount = raiseTo(pot, toCall);
     return ready({
       ...base,
       action: "RAISE",
       amountCents: amount,
       cheap: false,
-      detail: `${label} is strong enough to re-raise from the ${where}. ${price} You win about ${pct(equity)}. Raise to ${formatChips(amount)}.`,
+      detail: `${price} ${label} is strong enough to re-raise from the ${where}. You win about ${pct(equity)}. Raise to ${formatChips(amount)}.`,
     });
   }
-  if (inRange(hole, CONTINUE) && metric + 0.005 >= needed) {
+  if (ahead && (tier !== "fold" || cheapPrice || percent(equity) >= percent(needed) + 8)) {
     return ready({
       ...base,
       action: "CALL",
       amountCents: toCall,
+      cheap: tier === "cheap" || tier === "fold",
+      detail: `${price} ${label} wins about ${pct(equity)} from the ${where}, ahead of the ${pct(needed)} you need, so call.`,
+    });
+  }
+  if (!ahead) {
+    return ready({
+      ...base,
+      action: "FOLD",
+      amountCents: 0,
       cheap: false,
-      detail: `${price} ${label} wins about ${pct(equity)} from the ${where}, so calling is the right price.`,
-    });
-  }
-  if (inRange(hole, CHEAP) && needed <= 0.25 && metric + 0.05 >= needed) {
-    return ready({
-      ...base,
-      action: "CALL",
-      amountCents: toCall,
-      cheap: true,
-      detail: `${price} ${label} can come along from the ${where} while the price stays this small. Fold if the next bet is big.`,
-    });
-  }
-  if (metric >= 0.5 && metric + 0.005 >= needed) {
-    return ready({
-      ...base,
-      action: "CALL",
-      amountCents: toCall,
-      cheap: false,
-      detail: `${price} ${label} still wins about ${pct(equity)} from the ${where}, which clears that price.`,
+      detail: `${price} ${label} from the ${where} wins about ${pct(equity)}. That is under the ${pct(needed)} this call needs. Fold.`,
     });
   }
   return ready({
@@ -262,8 +280,26 @@ function preflop(args: {
     action: "FOLD",
     amountCents: 0,
     cheap: false,
-    detail: `${price} ${label} from the ${where} wins about ${pct(equity)}, which is not enough. Fold.`,
+    detail: `${price} ${label} wins about ${pct(equity)}, which does beat the ${pct(needed)} price on raw equity, but it is a weak offsuit hand out of position that misses most flops. A big raise is the wrong price to continue. Fold.`,
   });
+}
+
+function premium(hole: Card[]): boolean {
+  const code = handCode(hole);
+  return code === "AA" || code === "KK" || code === "QQ" || code === "AKs" || code === "AKo";
+}
+
+function percent(n: number): number {
+  return Math.round(n * 100);
+}
+
+/** The prose must not call a price short when the shown chance already clears it. */
+export function explanationAgrees(decision: Decision): boolean {
+  if (!decision.ready) return true;
+  const shown = percent(Math.max(decision.barValue, decision.equity, decision.hit));
+  const need = percent(decision.needed);
+  if (shown < need) return true;
+  return !/not enough|short of|under the \d+%|loses money/i.test(decision.detail);
 }
 
 function postflop(args: {
@@ -281,8 +317,8 @@ function postflop(args: {
   barLabel: string;
   barValue: number;
 }): Decision {
-  const { input, pot, toCall, needed, equity, metric, bb, active, draw, made, madeValue, barLabel, barValue } = args;
-  const have = made ? `a ${made}` : draw.detail ?? "no made hand";
+  const { input, pot, toCall, needed, equity, bb, active, draw, made, madeValue } = args;
+  const have = holding(made, draw);
   const base = {
     input,
     equity,
@@ -291,8 +327,8 @@ function postflop(args: {
     outs: draw.outs,
     draw: draw.detail,
     made,
-    barLabel,
-    barValue,
+    barLabel: "Your win",
+    barValue: equity,
     active,
   };
   if (toCall === 0) {
@@ -322,24 +358,41 @@ function postflop(args: {
       detail: `${price} You have ${have} and win about ${pct(equity)}. Raise to ${formatChips(amount)}.`,
     });
   }
-  if (metric + 0.005 >= needed) {
-    const hitNote = draw.detail ? `${draw.detail}. ` : "";
-    const chance = draw.label ? `You'll get there by the river about ${pct(draw.hit)} of the time` : `You win about ${pct(equity)} of the time`;
+  const drawNote = draw.detail ? `${draw.detail}. ` : "";
+  if (pricedIn(equity, needed)) {
+    const drawBit = draw.label ? `You'll get there by the river about ${pct(draw.hit)} of the time. ` : "";
     return ready({
       ...base,
       action: "CALL",
       amountCents: toCall,
       cheap: false,
-      detail: `${hitNote}${price} ${chance}, so calling wins money long-term.`,
+      detail: `${drawNote}${drawBit}${price} You win about ${pct(equity)}, ahead of the ${pct(needed)} you need, so calling wins money long-term.`,
     });
   }
+  if (draw.label && pricedIn(draw.hit, needed)) {
+    return ready({
+      ...base,
+      action: "CALL",
+      amountCents: toCall,
+      cheap: false,
+      detail: `${drawNote}${price} You'll get there by the river about ${pct(draw.hit)} of the time, which clears the ${pct(needed)} you need. You win about ${pct(equity)} if it goes to showdown. Call.`,
+    });
+  }
+  const both = draw.label ? `${drawNote}You win about ${pct(equity)}, and the draw gets there ${pct(draw.hit)} of the time.` : `You win about ${pct(equity)} with ${have}.`;
   return ready({
     ...base,
     action: "FOLD",
     amountCents: 0,
     cheap: false,
-    detail: `${price} ${draw.detail ? `${draw.detail}, and you only get there ${pct(draw.hit)} of the time.` : `You win about ${pct(equity)} with ${have}.`} That is short of the ${pct(needed)} you need. Fold.`,
+    detail: `${price} ${both} That is under the ${pct(needed)} this call needs. Fold.`,
   });
+}
+
+function holding(made: string | null, draw: DrawRead): string {
+  if (made === "high card") return "high card";
+  if (made) return `a ${made}`;
+  if (draw.label) return `a ${draw.label.toLowerCase()}`;
+  return "this hand";
 }
 
 function shouldBet(equity: number, outs: number, made: HandValue | null): boolean {
@@ -378,7 +431,11 @@ function priceLine(pot: number, toCall: number, needed: number): string {
 }
 
 function pct(n: number): string {
-  return `${Math.round(n * 100)}%`;
+  return `${percent(n)}%`;
+}
+
+function pricedIn(shown: number, needed: number): boolean {
+  return percent(shown) >= percent(needed);
 }
 
 function sentence(text: string): string {
@@ -453,57 +510,6 @@ function holeWords(hole: Card[]): string {
 
 function cap(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
-}
-
-type Shape = { high: number; low: number; pair: boolean; suited: boolean };
-
-const TIGHT = ["77+", "ATs+", "AJo+", "KQs"];
-const UTG = ["55+", "A9s+", "ATo+", "KTs+", "KQo", "QJs", "JTs"];
-const MP = ["44+", "A8s+", "ATo+", "KTs+", "KJo+", "QTs+", "JTs", "T9s", "98s"];
-const CO = ["22+", "A2s+", "A9o+", "K9s+", "KTo+", "Q9s+", "QTo+", "J9s+", "T9s", "98s", "87s", "76s", "65s"];
-const BTN = ["22+", "A2s+", "A5o+", "K8s+", "K9o+", "Q8s+", "Q9o+", "J8s+", "J9o+", "T8s+", "97s+", "86s+", "76s", "65s", "54s"];
-const SB = ["22+", "A2s+", "A9o+", "K9s+", "KTo+", "Q9s+", "J9s+", "T9s", "98s", "87s", "76s"];
-const BB_RAISE = ["77+", "A9s+", "ATo+", "KQs", "KQo"];
-const HU = ["22+", "A2s+", "A2o+", "K2s+", "K7o+", "Q8s+", "Q9o+", "J8s+", "J9o+", "T8s+", "T9o", "97s+", "87s", "76s", "65s", "54s"];
-const THREE_BET = ["QQ+", "AKs", "AKo"];
-const CONTINUE = ["77+", "ATs+", "AJo+", "KQs", "KQo", "QJs"];
-const CHEAP = ["22+", "A2s+", "A9o+", "KTs+", "QTs+", "JTs", "T9s", "98s", "87s"];
-
-function openRange(position: string, active: number): string[] {
-  if (active <= 2 || position === "BTN/SB") return HU;
-  if (position === "BB") return BB_RAISE;
-  if (position === "BTN" || (position === "CO" && active <= 4)) return BTN;
-  if (position === "CO") return CO;
-  if (position === "HJ" || position === "LJ") return MP;
-  if (position === "SB") return SB;
-  if (active >= 7 && (position === "UTG" || position === "UTG+1")) return TIGHT;
-  return UTG;
-}
-
-export function inRange(hole: Card[], specs: string[]): boolean {
-  return specs.some((spec) => matches(spec, shapeOf(hole)));
-}
-
-function shapeOf(hole: Card[]): Shape {
-  const high = Math.max(rankValue(hole[0].rank), rankValue(hole[1].rank));
-  const low = Math.min(rankValue(hole[0].rank), rankValue(hole[1].rank));
-  return { high, low, pair: hole[0].rank === hole[1].rank, suited: hole[0].suit === hole[1].suit };
-}
-
-function matches(spec: string, shape: Shape): boolean {
-  const pair = spec.match(/^([2-9TJQKA])\1\+$/);
-  if (pair) return shape.pair && shape.high >= rankValue(pair[1] as Card["rank"]);
-  const plus = spec.match(/^([2-9TJQKA])([2-9TJQKA])([so])\+$/);
-  if (plus) {
-    const high = rankValue(plus[1] as Card["rank"]);
-    const lowMin = rankValue(plus[2] as Card["rank"]);
-    return !shape.pair && shape.high === high && shape.low >= lowMin && shape.low < high && shape.suited === (plus[3] === "s");
-  }
-  const exact = spec.match(/^([2-9TJQKA])([2-9TJQKA])([so])$/);
-  if (!exact || exact[1] === exact[2]) return false;
-  const a = rankValue(exact[1] as Card["rank"]);
-  const b = rankValue(exact[2] as Card["rank"]);
-  return shape.high === Math.max(a, b) && shape.low === Math.min(a, b) && shape.suited === (exact[3] === "s");
 }
 
 function hashSeed(text: string): number {

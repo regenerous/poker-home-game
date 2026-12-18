@@ -1,9 +1,10 @@
 /** Clockwise from the button. Heads-up is the button (who posts the small blind) and the big blind. */
+/** Seats between the big blind and the button, matching the lesson charts. */
 const MIDS: Record<number, string[]> = {
   0: [],
-  1: ["UTG"],
-  2: ["UTG", "CO"],
-  3: ["UTG", "HJ", "CO"],
+  1: ["CO"],
+  2: ["HJ", "CO"],
+  3: ["LJ", "HJ", "CO"],
   4: ["UTG", "LJ", "HJ", "CO"],
   5: ["UTG", "UTG+1", "LJ", "HJ", "CO"],
   6: ["UTG", "UTG+1", "UTG+2", "LJ", "HJ", "CO"],

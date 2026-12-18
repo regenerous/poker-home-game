@@ -12,7 +12,7 @@ export const BLIND_LEVELS: { sb: number; bb: number }[] = [
   { sb: 1000, bb: 2000 },
 ];
 
-export const DEFAULT_BLINDS = { sb: 5, bb: 10 };
+export const DEFAULT_BLINDS = { sb: 10, bb: 20 };
 
 const BLINDS_KEY = "homegame.decisions.blinds";
 
@@ -93,25 +93,28 @@ export function sanitizeBlinds(sb: unknown, bb: unknown): { sb: number; bb: numb
 export function loadBlinds(storedCents?: { sb: number; bb: number } | null): { sb: number; bb: number } {
   try {
     const raw = localStorage.getItem(BLINDS_KEY);
-    if (raw) return sanitizeBlinds(...pair(JSON.parse(raw)));
+    if (raw) {
+      const data = JSON.parse(raw) as { sb?: unknown; bb?: unknown; v?: unknown };
+      if (data?.v !== 2 && Number(data?.sb) === 5 && Number(data?.bb) === 10) return { sb: 10, bb: 20 };
+      return sanitizeBlinds(data?.sb, data?.bb);
+    }
   } catch {
     /* a bad save falls through to the cash-game blinds, then the default */
   }
-  if (storedCents) return sanitizeBlinds(storedCents.sb, storedCents.bb);
+  if (storedCents) {
+    const fromGame = sanitizeBlinds(storedCents.sb, storedCents.bb);
+    if (fromGame.sb === 5 && fromGame.bb === 10) return { sb: 10, bb: 20 };
+    return fromGame;
+  }
   return { ...DEFAULT_BLINDS };
 }
 
 export function saveBlinds(sb: number, bb: number) {
   try {
     const clean = sanitizeBlinds(sb, bb);
-    localStorage.setItem(BLINDS_KEY, JSON.stringify(clean));
+    localStorage.setItem(BLINDS_KEY, JSON.stringify({ ...clean, v: 2 }));
   } catch {
     /* private mode still keeps the blinds for this visit */
   }
 }
 
-function pair(value: unknown): [unknown, unknown] {
-  if (!value || typeof value !== "object") return [undefined, undefined];
-  const record = value as { sb?: unknown; bb?: unknown };
-  return [record.sb, record.bb];
-}

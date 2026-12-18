@@ -1007,7 +1007,10 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 }
 .dec-face b { font-size: 18px; }
 .dec-face i { font-style: normal; font-size: 16px; margin-top: 2px; }
-.dec-face.red { color: #d21f3c; }
+.dec-face.suit-s { color: #111827; }
+.dec-face.suit-h { color: #dc2626; }
+.dec-face.suit-d { color: #1d4ed8; }
+.dec-face.suit-c { color: #15803d; }
 .dec-face.empty {
   background: transparent; color: transparent;
   border: 1.5px dashed rgba(255, 255, 255, 0.28);
@@ -1031,7 +1034,10 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 }
 .dec-key.on { background: var(--acc); color: #102018; }
 .dec-suits { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }
-.dec-suit.red { color: #ff8d97; }
+.dec-suit.suit-s { background: #f4f4f5; color: #111827; }
+.dec-suit.suit-h { color: #f43f5e; }
+.dec-suit.suit-d { color: #60a5fa; }
+.dec-suit.suit-c { color: #4ade80; }
 .dec-suit:disabled { opacity: 0.35; }
 
 .dec-bet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

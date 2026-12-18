@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import {
   cardKey,
   formatHand,
-  isRed,
   parseHand,
   RANKS,
   SUIT_SYMBOL,
@@ -93,7 +92,7 @@ function withSeed(session: Session): Session {
 }
 
 function defaultCount(players: number): number {
-  return players >= 2 && players <= 9 ? players : 9;
+  return players >= 2 && players <= 9 ? players : 6;
 }
 
 export function DecisionsScreen() {
@@ -392,7 +391,7 @@ export function DecisionsScreen() {
             </div>
             <div className="dec-suits">
               {SUITS.map((suit) => (
-                <button key={suit} type="button" className={isRed(suit) ? "dec-suit red" : "dec-suit"} disabled={!session.rank} onClick={() => pickSuit(suit)}>
+                <button key={suit} type="button" className={`dec-suit suit-${suit}`} disabled={!session.rank} onClick={() => pickSuit(suit)}>
                   {SUIT_SYMBOL[suit]}
                 </button>
               ))}
@@ -448,7 +447,8 @@ export function DecisionsScreen() {
                 {labelStreet(session.street)} · {inHand === 2 ? "heads-up" : `${inHand}-way`}
               </span>
             </div>
-            <Meter label={decision.barLabel} value={decision.barValue} tone="good" />
+            <Meter label="Your win" value={decision.equity} tone="good" />
+            {decision.hit > 0 && <Meter label="Draw hits" value={decision.hit} tone="good" />}
             {decision.needed > 0 && <Meter label="Needed to call" value={decision.needed} tone="need" />}
             <p>{decision.detail}</p>
           </>
@@ -468,9 +468,8 @@ export function DecisionsScreen() {
 }
 
 function PlayingCard({ card, active, label, onClick }: { card: Card | null; active: boolean; label: string; onClick: () => void }) {
-  const red = card ? isRed(card.suit) : false;
   return (
-    <button type="button" className={["dec-face", card ? "" : "empty", red ? "red" : "", active ? "on" : ""].filter(Boolean).join(" ")} aria-label={label} onClick={onClick}>
+    <button type="button" className={["dec-face", card ? `suit-${card.suit}` : "empty", active ? "on" : ""].filter(Boolean).join(" ")} aria-label={label} onClick={onClick}>
       {card && (
         <>
           <b>{card.rank === "T" ? "10" : card.rank}</b>

@@ -36,8 +36,8 @@ describe("blind levels", () => {
   });
 
   it("turns saved fractional and cent blinds into whole chips", () => {
-    expect(sanitizeBlinds(0.1, 0.25)).toEqual({ sb: 5, bb: 10 });
-    expect(sanitizeBlinds(10, 25)).toEqual({ sb: 5, bb: 10 });
+    expect(sanitizeBlinds(0.1, 0.25)).toEqual({ sb: 10, bb: 20 });
+    expect(sanitizeBlinds(10, 25)).toEqual({ sb: 10, bb: 20 });
     expect(sanitizeBlinds(500, 1000)).toEqual({ sb: 500, bb: 1000 });
     expect(sanitizeBlinds(5, 10)).toEqual({ sb: 5, bb: 10 });
     expect(sanitizeBlinds(1, 2)).toEqual({ sb: 1, bb: 2 });
@@ -49,9 +49,13 @@ describe("blind levels", () => {
       removeItem: (key: string) => saved.delete(key),
     });
     localStorage.setItem("homegame.decisions.blinds", JSON.stringify({ sb: 0.25, bb: 0.5 }));
-    expect(loadBlinds()).toEqual({ sb: 5, bb: 10 });
+    expect(loadBlinds()).toEqual({ sb: 10, bb: 20 });
     localStorage.removeItem("homegame.decisions.blinds");
-    expect(loadBlinds({ sb: 10, bb: 25 })).toEqual({ sb: 5, bb: 10 });
+    expect(loadBlinds({ sb: 10, bb: 25 })).toEqual({ sb: 10, bb: 20 });
+    localStorage.setItem("homegame.decisions.blinds", JSON.stringify({ sb: 5, bb: 10 }));
+    expect(loadBlinds()).toEqual({ sb: 10, bb: 20 });
+    localStorage.setItem("homegame.decisions.blinds", JSON.stringify({ sb: 5, bb: 10, v: 2 }));
+    expect(loadBlinds()).toEqual({ sb: 5, bb: 10 });
   });
 
   afterEach(() => {
