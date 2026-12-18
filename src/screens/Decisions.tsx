@@ -11,6 +11,7 @@ import {
   type Rank,
   type Suit,
 } from "../lib/poker/cards";
+import { canLowerBlinds, openingMoney, stepBlinds } from "../lib/poker/blinds";
 import { decide, NEXT_STREET, potAfterCall, STREET_BOARD, type Street } from "../lib/poker/decide";
 import { activeCount, nextButton, seatPositions } from "../lib/poker/seats";
 import { useApp } from "../store";
@@ -30,6 +31,10 @@ type Session = {
   text: string;
   entry: Entry;
   seatMode: SeatMode;
+  sbCents: number;
+  bbCents: number;
+  /** Still the dealt pot. Editing pot or to-call turns this off. */
+  opening: boolean;
   potCents: number;
   toCallCents: number;
   slot: Slot;
@@ -55,10 +60,13 @@ const FRACTIONS = [
 
 let memory: Session | null = null;
 
-function fresh(count: number, button = 0): Session {
+function fresh(count: number, button: number, sbCents: number, bbCents: number): Session {
+  const seat = ((button % count) + count) % count;
+  const position = seatPositions(count, seat)[0];
+  const money = openingMoney(sbCents, bbCents, position);
   return {
     count,
-    button: button % count,
+    button: seat,
     folded: Array.from({ length: count }, () => false),
     street: "preflop",
     hole: [null, null],
@@ -66,12 +74,22 @@ function fresh(count: number, button = 0): Session {
     text: "",
     entry: "tap",
     seatMode: "fold",
-    potCents: 0,
-    toCallCents: 0,
+    sbCents,
+    bbCents,
+    opening: true,
+    potCents: money.pot,
+    toCallCents: money.toCall,
     slot: { zone: "hole", index: 0 },
     rank: null,
     textError: null,
   };
+}
+
+function withSeed(session: Session): Session {
+  if (!session.opening) return session;
+  const position = seatPositions(session.count, session.button)[0];
+  const money = openingMoney(session.sbCents, session.bbCents, position);
+  return { ...session, potCents: money.pot, toCallCents: money.toCall };
 }
 
 function defaultCount(players: number): number {
@@ -80,7 +98,12 @@ function defaultCount(players: number): number {
 
 export function DecisionsScreen() {
   const app = useApp();
-  const [session, setSession] = useState<Session>(() => memory ?? fresh(defaultCount(app.game.players.length)));
+  const [session, setSession] = useState<Session>(() => {
+    if (memory) return memory;
+    const sb = app.game.sbCents > 0 ? app.game.sbCents : 10;
+    const bb = app.game.bbCents > 0 ? app.game.bbCents : 25;
+    return fresh(defaultCount(app.game.players.length), 0, sb, bb);
+  });
   memory = session;
 
   const positions = seatPositions(session.count, session.button);
@@ -98,9 +121,9 @@ export function DecisionsScreen() {
         toCallCents: session.toCallCents,
         position: positions[0],
         activePlayers: inHand,
-        bbCents: app.game.bbCents,
+        bbCents: session.bbCents,
       }),
-    [session.street, session.potCents, session.toCallCents, session.hole, session.board, positions[0], inHand, app.game.bbCents],
+    [session.street, session.potCents, session.toCallCents, session.hole, session.board, positions[0], inHand, session.bbCents],
   );
 
   function patch(next: Session) {
@@ -109,17 +132,23 @@ export function DecisionsScreen() {
   }
 
   function setCount(count: number) {
-    patch({
-      ...session,
-      count,
-      button: session.button % count,
-      folded: Array.from({ length: count }, (_, index) => (index === 0 ? false : (session.folded[index] ?? false))),
-    });
+    patch(
+      withSeed({
+        ...session,
+        count,
+        button: session.button % count,
+        folded: Array.from({ length: count }, (_, index) => (index === 0 ? false : (session.folded[index] ?? false))),
+      }),
+    );
+  }
+
+  function setBlinds(sbCents: number, bbCents: number) {
+    patch(withSeed({ ...session, sbCents, bbCents }));
   }
 
   function tapSeat(index: number) {
     if (session.seatMode === "button") {
-      patch({ ...session, button: index });
+      patch(withSeed({ ...session, button: index }));
       return;
     }
     if (index === 0) return;
@@ -174,12 +203,13 @@ export function DecisionsScreen() {
   function continueHand() {
     const next = NEXT_STREET[session.street];
     if (!next) {
-      patch(fresh(session.count, nextButton(session.button, session.count)));
+      patch(fresh(session.count, nextButton(session.button, session.count), session.sbCents, session.bbCents));
       return;
     }
     patch({
       ...session,
       street: next,
+      opening: false,
       potCents: potAfterCall(session.potCents, session.toCallCents),
       toCallCents: 0,
       rank: null,
@@ -188,13 +218,14 @@ export function DecisionsScreen() {
   }
 
   function newHand() {
-    patch(fresh(session.count, nextButton(session.button, session.count)));
+    patch(fresh(session.count, nextButton(session.button, session.count), session.sbCents, session.bbCents));
   }
 
   const boardSlots = STREET_BOARD[session.street];
   const parsedOk = session.entry === "type" ? !session.textError && session.text.trim().length > 0 : hole.length > 0;
   const continueLabel = session.street === "preflop" ? "Continue to Flop" : session.street === "flop" ? "Continue to Turn" : session.street === "turn" ? "Continue to River" : "Finish Hand";
   const chip = activeFraction(session.potCents, session.toCallCents);
+  const blindStep = Math.max(1, session.bbCents);
 
   return (
     <>
@@ -225,14 +256,31 @@ export function DecisionsScreen() {
             +
           </button>
         </div>
-        <div className="seg sm dec-mode" role="group" aria-label="Seat tap">
-          <button type="button" className={session.seatMode === "fold" ? "on" : ""} onClick={() => patch({ ...session, seatMode: "fold" })}>
-            Fold
+        <div className="dec-blinds">
+          <button type="button" aria-label="Lower blinds" disabled={!canLowerBlinds(session.bbCents)} onClick={() => {
+            const next = stepBlinds(session.sbCents, session.bbCents, -1);
+            setBlinds(next.sb, next.bb);
+          }}>
+            −
           </button>
-          <button type="button" className={session.seatMode === "button" ? "on" : ""} onClick={() => patch({ ...session, seatMode: "button" })}>
-            Button
+          <MoneyField className="dec-blind" cents={session.sbCents} label="Small blind" max={10_000_000} onChange={(sbCents) => setBlinds(sbCents, session.bbCents)} />
+          <span aria-hidden>/</span>
+          <MoneyField className="dec-blind" cents={session.bbCents} label="Big blind" max={10_000_000} onChange={(bbCents) => setBlinds(session.sbCents, bbCents)} />
+          <button type="button" aria-label="Raise blinds" onClick={() => {
+            const next = stepBlinds(session.sbCents, session.bbCents, 1);
+            setBlinds(next.sb, next.bb);
+          }}>
+            +
           </button>
         </div>
+      </div>
+      <div className="seg sm dec-mode" role="group" aria-label="Seat tap">
+        <button type="button" className={session.seatMode === "fold" ? "on" : ""} onClick={() => patch({ ...session, seatMode: "fold" })}>
+          Fold
+        </button>
+        <button type="button" className={session.seatMode === "button" ? "on" : ""} onClick={() => patch({ ...session, seatMode: "button" })}>
+          Button
+        </button>
       </div>
       <p className="dec-hint">{session.seatMode === "fold" ? "Tap a seat to fold it." : "Tap a seat to move D."}</p>
 
@@ -360,17 +408,17 @@ export function DecisionsScreen() {
           <div>
             <div className="kicker">Pot before bet</div>
             <div className="dec-step">
-              <StepButton sign="−" label="Lower pot" disabled={session.potCents <= 0} onClick={() => patch({ ...session, potCents: Math.max(0, session.potCents - 100) })} />
-              <MoneyField className="dec-amt" cents={session.potCents} label="Pot before bet" max={500000} onChange={(potCents) => patch({ ...session, potCents })} />
-              <StepButton sign="+" tone="plus" label="Raise pot" onClick={() => patch({ ...session, potCents: session.potCents + 100 })} />
+              <StepButton sign="−" label="Lower pot" disabled={session.potCents <= 0} onClick={() => patch({ ...session, opening: false, potCents: Math.max(0, session.potCents - blindStep) })} />
+              <MoneyField className="dec-amt" cents={session.potCents} label="Pot before bet" max={500000} onChange={(potCents) => patch({ ...session, opening: false, potCents })} />
+              <StepButton sign="+" tone="plus" label="Raise pot" onClick={() => patch({ ...session, opening: false, potCents: session.potCents + blindStep })} />
             </div>
           </div>
           <div>
             <div className="kicker">To call</div>
             <div className="dec-step">
-              <StepButton sign="−" label="Lower to call" disabled={session.toCallCents <= 0} onClick={() => patch({ ...session, toCallCents: Math.max(0, session.toCallCents - 100) })} />
-              <MoneyField className="dec-amt" cents={session.toCallCents} label="To call" max={500000} onChange={(toCallCents) => patch({ ...session, toCallCents })} />
-              <StepButton sign="+" tone="plus" label="Raise to call" onClick={() => patch({ ...session, toCallCents: session.toCallCents + 100 })} />
+              <StepButton sign="−" label="Lower to call" disabled={session.toCallCents <= 0} onClick={() => patch({ ...session, opening: false, toCallCents: Math.max(0, session.toCallCents - blindStep) })} />
+              <MoneyField className="dec-amt" cents={session.toCallCents} label="To call" max={500000} onChange={(toCallCents) => patch({ ...session, opening: false, toCallCents })} />
+              <StepButton sign="+" tone="plus" label="Raise to call" onClick={() => patch({ ...session, opening: false, toCallCents: session.toCallCents + blindStep })} />
             </div>
           </div>
         </div>
@@ -380,7 +428,7 @@ export function DecisionsScreen() {
               key={item.id}
               type="button"
               className={chip === item.id ? "on" : ""}
-              onClick={() => patch({ ...session, toCallCents: Math.round(session.potCents * item.frac) })}
+              onClick={() => patch({ ...session, opening: false, toCallCents: Math.round(session.potCents * item.frac) })}
             >
               {item.label}
             </button>

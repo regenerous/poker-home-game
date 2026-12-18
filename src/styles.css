@@ -909,19 +909,31 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .warn-dot { width: 22px; height: 22px; border-radius: 50%; background: var(--amber); color: #1a1408; font-weight: 800; display: flex; align-items: center; justify-content: center; flex: none; }
 
 .dec-streets { margin: 8px 0 10px; }
-.dec-tools { display: flex; align-items: center; gap: 8px; }
+.dec-tools { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .dec-count {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: 2px;
   background: #1a2620; border: 1px solid var(--line); border-radius: 11px;
-  height: 44px; padding: 0 4px; flex: none;
+  height: 44px; padding: 0 2px; flex: none;
 }
-.dec-count button {
-  width: 36px; height: 36px; border-radius: 8px;
-  color: var(--ink); font-size: 20px; font-weight: 600;
+.dec-count button, .dec-blinds button {
+  width: 32px; height: 36px; border-radius: 8px; flex: none;
+  color: var(--ink); font-size: 18px; font-weight: 700;
 }
-.dec-count button:disabled { color: #5c7066; }
-.dec-count span { min-width: 76px; text-align: center; font-size: 14px; font-weight: 700; }
-.dec-mode { flex: 1; min-width: 0; }
+.dec-count button:disabled, .dec-blinds button:disabled { color: #5c7066; }
+.dec-count span { min-width: 62px; text-align: center; font-size: 13px; font-weight: 700; padding: 0 2px; }
+.dec-blinds {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 1px;
+  height: 44px; padding: 0 2px;
+  background: #1a2620; border: 1px solid var(--line); border-radius: 11px;
+}
+.dec-blinds span { color: var(--sub); flex: none; font-size: 13px; font-weight: 700; }
+.dec-blind {
+  width: 100%; min-width: 0; flex: 1;
+  text-align: center; font-size: 12px; font-weight: 700;
+  background: transparent; color: var(--ink); padding: 0;
+}
+.dec-mode { margin-top: 8px; }
 .dec-hint { margin: 6px 2px 0; color: var(--sub); font-size: 12px; line-height: 16px; }
 
 .dec-table { position: relative; height: 312px; margin: 4px 0 8px; }

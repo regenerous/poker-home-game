@@ -357,7 +357,7 @@ function betAmount(pot: number, equity: number, outs: number, bb: number): numbe
 }
 
 function openSize(pot: number, bb: number): number {
-  if (bb > 0) return roundBlind(bb * 2.5, bb);
+  if (bb > 0) return bb * 3;
   if (pot > 0) return Math.max(100, pot);
   return 300;
 }
