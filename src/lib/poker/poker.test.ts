@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardKey, parseCards, parseHand } from "./cards";
+import { cardKey, formatHand, parseCards, parseHand } from "./cards";
 import { decide, explanationAgrees, neededEquity, potAfterCall, winEquity } from "./decide";
 import { rangeTier } from "./ranges";
 import { hitChance, readDraw } from "./draws";
@@ -38,6 +38,9 @@ describe("shorthand", () => {
     expect(reversed.hole[0].suit).not.toBe(reversed.hole[1].suit);
     expect(parseHand("As Kh | Qs 7s 2c").board.map(cardKey)).toEqual(["Qs", "7s", "2c"]);
     expect(parseHand("As As").ok).toBe(false);
+    const river = parseHand("7d Qs | 5d Qd Kc 3s Qh");
+    expect(river.ok).toBe(true);
+    if (river.ok) expect(formatHand(river.hole, river.board)).toBe("7d Qs | 5d Qd Kc 3s Qh");
   });
 
   it("rejects a card that is already on the table", () => {

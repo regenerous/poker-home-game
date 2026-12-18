@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   cardKey,
   formatHand,
@@ -221,6 +221,12 @@ export function DecisionsScreen() {
   }
 
   const boardSlots = STREET_BOARD[session.street];
+  const shorthandRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const field = shorthandRef.current;
+    if (!field || session.entry !== "tap") return;
+    field.scrollLeft = field.scrollWidth;
+  }, [session.text, session.entry]);
   const parsedOk = session.entry === "type" ? !session.textError && session.text.trim().length > 0 : hole.length > 0;
   const continueLabel = session.street === "preflop" ? "Continue to Flop" : session.street === "flop" ? "Continue to Turn" : session.street === "turn" ? "Continue to River" : "Finish Hand";
   const chip = activeFraction(session.potCents, session.toCallCents);
@@ -322,7 +328,7 @@ export function DecisionsScreen() {
 
       <div className="card dec-cards">
         <div className="dec-slots">
-          <div>
+          <div className={boardSlots > 0 ? "dec-group hand has-board" : "dec-group hand"} style={boardSlots > 0 ? { flexGrow: 2 } : undefined}>
             <div className="kicker">Your hand</div>
             <div className="dec-row">
               {[0, 1].map((index) => (
@@ -336,8 +342,9 @@ export function DecisionsScreen() {
               ))}
             </div>
           </div>
+          {boardSlots > 0 && <div className="dec-split" aria-hidden="true" />}
           {boardSlots > 0 && (
-            <div>
+            <div className="dec-group board" style={{ flexGrow: boardSlots }}>
               <div className="kicker">Board · {STREETS.find((street) => street.id === session.street)?.label}</div>
               <div className="dec-row">
                 {Array.from({ length: boardSlots }, (_, index) => (
@@ -356,6 +363,7 @@ export function DecisionsScreen() {
 
         <div className="dec-type">
           <input
+            ref={shorthandRef}
             className="dec-text"
             aria-label="Card shorthand"
             value={session.text}
@@ -369,14 +377,16 @@ export function DecisionsScreen() {
               if (session.entry === "tap") patch({ ...session, entry: "type" });
             }}
           />
-          <span className={parsedOk ? "dec-ok" : "dec-bad"}>{session.textError ?? (parsedOk ? "✓ parsed" : "")}</span>
-          <div className="seg sm dec-entry">
-            <button type="button" className={session.entry === "tap" ? "on" : ""} onClick={() => patch({ ...syncText(session), entry: "tap" })}>
-              Tap
-            </button>
-            <button type="button" className={session.entry === "type" ? "on" : ""} onClick={() => patch({ ...syncText(session), entry: "type" })}>
-              Type
-            </button>
+          <div className="dec-type-meta">
+            <span className={parsedOk ? "dec-ok" : "dec-bad"}>{session.textError ?? (parsedOk ? "✓ parsed" : "")}</span>
+            <div className="seg sm dec-entry">
+              <button type="button" className={session.entry === "tap" ? "on" : ""} onClick={() => patch({ ...syncText(session), entry: "tap" })}>
+                Tap
+              </button>
+              <button type="button" className={session.entry === "type" ? "on" : ""} onClick={() => patch({ ...syncText(session), entry: "type" })}>
+                Type
+              </button>
+            </div>
           </div>
         </div>
 
