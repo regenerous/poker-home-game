@@ -1,4 +1,4 @@
-import { formatMoney } from "../money";
+import { formatChips } from "./blinds";
 import { cardKey, rankValue, type Card } from "./cards";
 import { readDraw, type DrawRead } from "./draws";
 import { deckLeft, evaluate, evaluateScore, handName, type HandValue } from "./eval";
@@ -208,7 +208,7 @@ function preflop(args: {
         action: "RAISE",
         amountCents: amount,
         cheap: false,
-        detail: `${label} is a raise from the ${where}. You win about ${pct(equity)} of the time against random hands. Raise to ${formatMoney(amount)}.`,
+        detail: `${label} is a raise from the ${where}. You win about ${pct(equity)} of the time against random hands. Raise to ${formatChips(amount)}.`,
       });
     }
     return ready({
@@ -227,7 +227,7 @@ function preflop(args: {
       action: "RAISE",
       amountCents: amount,
       cheap: false,
-      detail: `${label} is strong enough to re-raise from the ${where}. ${price} You win about ${pct(equity)}. Raise to ${formatMoney(amount)}.`,
+      detail: `${label} is strong enough to re-raise from the ${where}. ${price} You win about ${pct(equity)}. Raise to ${formatChips(amount)}.`,
     });
   }
   if (inRange(hole, CONTINUE) && metric + 0.005 >= needed) {
@@ -300,7 +300,7 @@ function postflop(args: {
     if (bet) {
       const amount = betAmount(pot, equity, draw.outs, bb);
       const why = draw.detail && equity < 0.55 ? `${draw.detail}. A half-pot bet charges the field while you still have outs.` : `You have ${have} and win about ${pct(equity)} of the time against ${active - 1} player${active - 1 === 1 ? "" : "s"}.`;
-      return ready({ ...base, action: "BET", amountCents: amount, cheap: false, detail: `${why} Bet ${formatMoney(amount)}.` });
+      return ready({ ...base, action: "BET", amountCents: amount, cheap: false, detail: `${why} Bet ${formatChips(amount)}.` });
     }
     return ready({
       ...base,
@@ -319,7 +319,7 @@ function postflop(args: {
       action: "RAISE",
       amountCents: amount,
       cheap: false,
-      detail: `${price} You have ${have} and win about ${pct(equity)}. Raise to ${formatMoney(amount)}.`,
+      detail: `${price} You have ${have} and win about ${pct(equity)}. Raise to ${formatChips(amount)}.`,
     });
   }
   if (metric + 0.005 >= needed) {
@@ -374,7 +374,7 @@ function roundBlind(cents: number, bb: number): number {
 function priceLine(pot: number, toCall: number, needed: number): string {
   const after = pot + toCall;
   const total = after + toCall;
-  return `${formatMoney(toCall)} into a ${formatMoney(after)} pot makes it ${formatMoney(total)}, so you need ${pct(needed)}.`;
+  return `${formatChips(toCall)} into a ${formatChips(after)} pot makes it ${formatChips(total)}, so you need ${pct(needed)}.`;
 }
 
 function pct(n: number): string {
@@ -407,10 +407,10 @@ function ready(partial: {
       : partial.action === "CHECK"
         ? "CHECK"
         : partial.action === "CALL"
-          ? `CALL ${formatMoney(partial.amountCents)}${partial.cheap ? " · IF CHEAP" : ""}`
+          ? `CALL ${formatChips(partial.amountCents)}${partial.cheap ? " · IF CHEAP" : ""}`
           : partial.action === "BET"
-            ? `BET ${formatMoney(partial.amountCents)}`
-            : `RAISE to ${formatMoney(partial.amountCents)}`;
+            ? `BET ${formatChips(partial.amountCents)}`
+            : `RAISE to ${formatChips(partial.amountCents)}`;
   return {
     ready: true,
     action: partial.action,

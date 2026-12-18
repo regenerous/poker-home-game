@@ -154,8 +154,8 @@ describe("decisions", () => {
       street: "flop",
       hole: cards("As 9s"),
       board: cards("Qs 7s 2c"),
-      potCents: 2000,
-      toCallCents: 1000,
+      potCents: 20,
+      toCallCents: 10,
       position: "CO",
       activePlayers: 2,
       seed: 3,
@@ -169,7 +169,9 @@ describe("decisions", () => {
     expect(call.detail).toContain("you need 25%.");
     expect(call.detail).toContain("about 35% of the time");
     expect(call.detail).not.toContain("%%");
-    expect(call.detail).toContain("$10.00 into a $30.00 pot makes it $40.00");
+    expect(call.detail).toContain("10 into a 30 pot makes it 40");
+    expect(call.detail).not.toContain("$");
+    expect(call.title).toBe("CALL 10");
   });
 
   it("gives the nuts 100% on the river against one player", () => {

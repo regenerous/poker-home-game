@@ -11,11 +11,11 @@ import {
   type Rank,
   type Suit,
 } from "../lib/poker/cards";
-import { canLowerBlinds, openingMoney, stepBlinds } from "../lib/poker/blinds";
+import { canLowerBlinds, formatChips, loadBlinds, openingMoney, saveBlinds, stepBlinds } from "../lib/poker/blinds";
 import { decide, NEXT_STREET, potAfterCall, STREET_BOARD, type Street } from "../lib/poker/decide";
 import { activeCount, nextButton, seatPositions } from "../lib/poker/seats";
 import { useApp } from "../store";
-import { MoneyField, Nav, StepButton } from "../ui";
+import { Nav, StepButton } from "../ui";
 
 type Slot = { zone: "hole" | "board"; index: number };
 type Entry = "tap" | "type";
@@ -100,9 +100,8 @@ export function DecisionsScreen() {
   const app = useApp();
   const [session, setSession] = useState<Session>(() => {
     if (memory) return memory;
-    const sb = app.game.sbCents > 0 ? app.game.sbCents : 10;
-    const bb = app.game.bbCents > 0 ? app.game.bbCents : 25;
-    return fresh(defaultCount(app.game.players.length), 0, sb, bb);
+    const blinds = loadBlinds({ sb: app.game.sbCents, bb: app.game.bbCents });
+    return fresh(defaultCount(app.game.players.length), 0, blinds.sb, blinds.bb);
   });
   memory = session;
 
@@ -143,6 +142,7 @@ export function DecisionsScreen() {
   }
 
   function setBlinds(sbCents: number, bbCents: number) {
+    saveBlinds(sbCents, bbCents);
     patch(withSeed({ ...session, sbCents, bbCents }));
   }
 
@@ -263,9 +263,9 @@ export function DecisionsScreen() {
           }}>
             −
           </button>
-          <MoneyField className="dec-blind" cents={session.sbCents} label="Small blind" max={10_000_000} onChange={(sbCents) => setBlinds(sbCents, session.bbCents)} />
+          <ChipField value={session.sbCents} label="Small blind" onChange={(sbCents) => setBlinds(sbCents, session.bbCents)} />
           <span aria-hidden>/</span>
-          <MoneyField className="dec-blind" cents={session.bbCents} label="Big blind" max={10_000_000} onChange={(bbCents) => setBlinds(session.sbCents, bbCents)} />
+          <ChipField value={session.bbCents} label="Big blind" onChange={(bbCents) => setBlinds(session.sbCents, bbCents)} />
           <button type="button" aria-label="Raise blinds" onClick={() => {
             const next = stepBlinds(session.sbCents, session.bbCents, 1);
             setBlinds(next.sb, next.bb);
@@ -287,8 +287,8 @@ export function DecisionsScreen() {
       <div className="dec-table" data-testid="dec-table">
         <div className="dec-felt" aria-hidden>
           <div className="dec-center">
-            <b className="money">{session.potCents > 0 ? `Pot ${money(session.potCents)}` : "Pot"}</b>
-            <span>{session.toCallCents > 0 ? `To call ${money(session.toCallCents)}` : "No bet"}</span>
+            <b>{session.potCents > 0 ? `Pot ${formatChips(session.potCents)}` : "Pot"}</b>
+            <span>{session.toCallCents > 0 ? `To call ${formatChips(session.toCallCents)}` : "No bet"}</span>
             <span>
               {inHand} in hand
             </span>
@@ -304,17 +304,18 @@ export function DecisionsScreen() {
               type="button"
               className={["dec-seat", index === 0 ? "hero" : "", folded ? "out" : "", above ? "above" : "below"].filter(Boolean).join(" ")}
               style={{ left: `${point.x}%`, top: `${point.y}%` }}
-              aria-label={`${seat.name || "Hero"} ${positions[index]}${folded ? ", folded" : ""}${session.button === index ? ", dealer" : ""}`}
+              aria-label={index === 0 ? `${positions[index]}${session.button === index ? ", dealer" : ""}` : `${seat.name || "Seat"} ${positions[index]}${folded ? ", folded" : ""}${session.button === index ? ", dealer" : ""}`}
               onClick={() => tapSeat(index)}
             >
-              {above && <em>{positions[index]}</em>}
-              {above && seat.name && <span className="dec-name">{seat.name}</span>}
+              {index !== 0 && above && <em>{positions[index]}</em>}
+              {index !== 0 && above && seat.name && <span className="dec-name">{seat.name}</span>}
               <i className="dec-av">
-                {seat.initial}
+                {index === 0 ? "" : seat.initial}
                 {session.button === index && <b>D</b>}
               </i>
-              {!above && seat.name && <span className="dec-name">{seat.name}</span>}
-              {!above && <em>{positions[index]}</em>}
+              {index !== 0 && !above && seat.name && <span className="dec-name">{seat.name}</span>}
+              {index !== 0 && !above && <em>{positions[index]}</em>}
+              {index === 0 && <em>{positions[index]}</em>}
             </button>
           );
         })}
@@ -409,7 +410,7 @@ export function DecisionsScreen() {
             <div className="kicker">Pot before bet</div>
             <div className="dec-step">
               <StepButton sign="−" label="Lower pot" disabled={session.potCents <= 0} onClick={() => patch({ ...session, opening: false, potCents: Math.max(0, session.potCents - blindStep) })} />
-              <MoneyField className="dec-amt" cents={session.potCents} label="Pot before bet" max={500000} onChange={(potCents) => patch({ ...session, opening: false, potCents })} />
+              <ChipField className="dec-amt" value={session.potCents} label="Pot before bet" onChange={(potCents) => patch({ ...session, opening: false, potCents })} />
               <StepButton sign="+" tone="plus" label="Raise pot" onClick={() => patch({ ...session, opening: false, potCents: session.potCents + blindStep })} />
             </div>
           </div>
@@ -417,7 +418,7 @@ export function DecisionsScreen() {
             <div className="kicker">To call</div>
             <div className="dec-step">
               <StepButton sign="−" label="Lower to call" disabled={session.toCallCents <= 0} onClick={() => patch({ ...session, opening: false, toCallCents: Math.max(0, session.toCallCents - blindStep) })} />
-              <MoneyField className="dec-amt" cents={session.toCallCents} label="To call" max={500000} onChange={(toCallCents) => patch({ ...session, opening: false, toCallCents })} />
+              <ChipField className="dec-amt" value={session.toCallCents} label="To call" onChange={(toCallCents) => patch({ ...session, opening: false, toCallCents })} />
               <StepButton sign="+" tone="plus" label="Raise to call" onClick={() => patch({ ...session, opening: false, toCallCents: session.toCallCents + blindStep })} />
             </div>
           </div>
@@ -493,9 +494,45 @@ function Meter({ label, value, tone }: { label: string; value: number; tone: "go
   );
 }
 
-function money(cents: number): string {
-  const dollars = Math.round(cents) / 100;
-  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+function ChipField({
+  value,
+  label,
+  onChange,
+  className,
+}: {
+  value: number;
+  label: string;
+  onChange: (next: number) => void;
+  className?: string;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input
+      inputMode="numeric"
+      pattern="[0-9]*"
+      aria-label={label}
+      className={className ? `dec-chip ${className}` : "dec-chip"}
+      value={text ?? formatChips(value)}
+      spellCheck={false}
+      autoCorrect="off"
+      autoCapitalize="off"
+      onFocus={(event) => {
+        setText(formatChips(value));
+        event.currentTarget.select();
+      }}
+      onChange={(event) => {
+        const digits = event.target.value.replace(/\D/g, "");
+        setText(digits);
+        if (!digits) {
+          onChange(0);
+          return;
+        }
+        const next = Number(digits);
+        if (Number.isInteger(next) && next <= 1_000_000) onChange(next);
+      }}
+      onBlur={() => setText(null)}
+    />
+  );
 }
 
 function labelStreet(street: Street): string {
@@ -516,9 +553,9 @@ function seatNames(players: string[], host: string, count: number, positions: st
   const ordered = heroAt >= 0 ? [players[heroAt], ...players.filter((_, index) => index !== heroAt)] : players.slice();
   return Array.from({ length: count }, (_, index) => {
     const raw = (ordered[index] ?? "").trim();
-    const name = raw.toLowerCase() === "you" ? "" : raw;
+    const name = index === 0 || raw.toLowerCase() === "you" ? "" : raw;
     const initial = name ? name.charAt(0).toUpperCase() : positions[index].charAt(0);
-    return { name: index === 0 ? name : name, initial };
+    return { name, initial: index === 0 ? "" : initial };
   });
 }
 
