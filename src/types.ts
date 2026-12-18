@@ -2,7 +2,7 @@ import type { Chip, ChipSet, Unit } from "./lib/chips";
 
 export type { Chip, ChipSet, Unit };
 
-export type Tab = "game" | "chips" | "standings";
+export type Tab = "game" | "chips" | "standings" | "decisions";
 export type Step = "setup" | "stacks" | "live" | "count" | "settle";
 
 export type RosterPlayer = {

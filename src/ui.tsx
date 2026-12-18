@@ -1,4 +1,5 @@
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import type { Tab } from "./types";
 import { createPortal } from "react-dom";
 import { parseChipCount } from "./lib/count";
 import { formatMoney, parseDollarsToCents } from "./lib/money";
@@ -175,17 +176,18 @@ export function Stepper({ step, onBack }: { step: number; onBack?: (step: number
   );
 }
 
-export function TabBar({ tab, onChange }: { tab: "game" | "chips" | "standings"; onChange: (tab: "game" | "chips" | "standings") => void }) {
+export function TabBar({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => void }) {
   const items = [
     ["game", "Game", <IconSpade key="g" />],
     ["chips", "Chips", <IconTarget key="c" />],
     ["standings", "Standings", <IconBars key="s" />],
+    ["decisions", "Decisions", <IconBulb key="d" />],
   ] as const;
   return (
     <nav className="tabbar" aria-label="Sections">
       <div className="tabbar-row">
         {items.map(([id, label, icon]) => (
-          <button key={id} type="button" className={tab === id ? "tab on" : "tab"} onClick={() => onChange(id)}>
+          <button key={id} type="button" className={tab === id ? "tab on" : "tab"} data-testid={`tab-${id}`} onClick={() => onChange(id)}>
             {icon}
             <span>{label}</span>
           </button>
@@ -367,6 +369,15 @@ export function IconTarget() {
       <circle cx="12" cy="12" r="9.5" />
       <circle cx="12" cy="12" r="4.2" />
       <path d="M12 2.5v3.3M12 18.2v3.3M2.5 12h3.3M18.2 12h3.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconBulb() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M9 18h6M10 21h4" strokeLinecap="round" />
+      <path d="M8.2 14.2a5.2 5.2 0 1 1 7.6 0c-.8.9-1.3 1.7-1.5 2.6H9.7c-.2-.9-.7-1.7-1.5-2.6z" strokeLinejoin="round" />
     </svg>
   );
 }
