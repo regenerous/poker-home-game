@@ -2,6 +2,7 @@ import { DebugPanel } from "./DebugPanel";
 import { HistoryScreen } from "./screens/Standings";
 import { ChipsScreen } from "./screens/Chips";
 import { DecisionsScreen } from "./screens/Decisions";
+import { PotsScreen } from "./screens/Pots";
 import { GameScreen } from "./screens/Game";
 import { SettingsScreen } from "./screens/Settings";
 import { StandingsScreen } from "./screens/Standings";
@@ -21,6 +22,7 @@ export function App() {
           {app.tab === "game" && <GameScreen />}
           {app.tab === "chips" && <ChipsScreen />}
           {app.tab === "standings" && <StandingsScreen />}
+          {app.tab === "pots" && <PotsScreen />}
           {app.tab === "decisions" && <DecisionsScreen />}
         </div>
       </main>

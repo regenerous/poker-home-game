@@ -181,6 +181,7 @@ export function TabBar({ tab, onChange }: { tab: Tab; onChange: (tab: Tab) => vo
     ["game", "Game", <IconSpade key="g" />],
     ["chips", "Chips", <IconTarget key="c" />],
     ["standings", "Standings", <IconBars key="s" />],
+    ["pots", "Pots", <IconPots key="p" />],
     ["decisions", "Decisions", <IconBulb key="d" />],
   ] as const;
   return (
@@ -369,6 +370,17 @@ export function IconTarget() {
       <circle cx="12" cy="12" r="9.5" />
       <circle cx="12" cy="12" r="4.2" />
       <path d="M12 2.5v3.3M12 18.2v3.3M2.5 12h3.3M18.2 12h3.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function IconPots() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <ellipse cx="12" cy="6" rx="7" ry="2.4" />
+      <path d="M5 6v4c0 1.3 3.1 2.4 7 2.4s7-1.1 7-2.4V6" />
+      <path d="M5 10v4c0 1.3 3.1 2.4 7 2.4s7-1.1 7-2.4v-4" />
+      <path d="M5 14v4c0 1.3 3.1 2.4 7 2.4s7-1.1 7-2.4v-4" />
     </svg>
   );
 }
