@@ -3,7 +3,8 @@ import { COLOR_PRESETS, sortedChips, styleFromRim, valueCents, type Chip } from 
 import { formatMoney } from "../lib/money";
 import { activeSet, addChip, deleteChip, deleteSet, duplicateSet, renameSet, selectSet, setUnit, updateChip, useApp } from "../store";
 import { calibrateWeightCg, formatGrams, parseGramsToCg } from "../lib/weight";
-import { ChipFace, Nav, PlainInput, Sheet, Toggle } from "../ui";
+import { ChipFace, ConfirmReset, Nav, PlainInput, Sheet, Toggle } from "../ui";
+import { RESET_COPY } from "../lib/reset-copy";
 
 export function ChipsScreen() {
   const app = useApp();
@@ -11,6 +12,8 @@ export function ChipsScreen() {
   const chips = sortedChips(set.chips, set.unit);
   const [selectedId, setSelectedId] = useState<string>("green");
   const [setsOpen, setSetsOpen] = useState(false);
+  const [confirmSet, setConfirmSet] = useState(false);
+  const [confirmChip, setConfirmChip] = useState(false);
   const selected = chips.find((c) => c.id === selectedId) ?? chips[0];
   const live = app.game.step === "live" || app.game.step === "count" || app.game.step === "settle";
 
@@ -85,7 +88,7 @@ export function ChipsScreen() {
         ))}
       </div>
 
-      {selected && <ColorCard chip={selected} onChange={(partial) => updateChip(selected.id, partial)} onDelete={() => deleteChip(selected.id)} />}
+      {selected && <ColorCard chip={selected} onChange={(partial) => updateChip(selected.id, partial)} onDelete={() => setConfirmChip(true)} />}
 
       {setsOpen && (
         <Sheet title="Chip sets" onClose={() => setSetsOpen(false)}>
@@ -108,15 +111,37 @@ export function ChipsScreen() {
             <button
               type="button"
               className="linkish danger"
-              onClick={() => {
-                deleteSet(set.id);
-                setSetsOpen(false);
-              }}
+              onClick={() => setConfirmSet(true)}
             >
               Delete {set.name}
             </button>
           </div>
         </Sheet>
+      )}
+      {confirmSet && (
+        <ConfirmReset
+          title={RESET_COPY.chipSet.title}
+          body={RESET_COPY.chipSet.body}
+          confirmLabel={RESET_COPY.chipSet.confirmLabel}
+          onCancel={() => setConfirmSet(false)}
+          onConfirm={() => {
+            deleteSet(set.id);
+            setConfirmSet(false);
+            setSetsOpen(false);
+          }}
+        />
+      )}
+      {confirmChip && selected && (
+        <ConfirmReset
+          title={RESET_COPY.chip.title}
+          body={`${RESET_COPY.chip.body} ${selected.name} will be removed.`}
+          confirmLabel={RESET_COPY.chip.confirmLabel}
+          onCancel={() => setConfirmChip(false)}
+          onConfirm={() => {
+            deleteChip(selected.id);
+            setConfirmChip(false);
+          }}
+        />
       )}
     </>
   );

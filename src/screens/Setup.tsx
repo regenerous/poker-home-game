@@ -2,7 +2,8 @@ import { useRef, useState } from "react";
 import { buyInBigBlinds, smallBlindOfBigBlind } from "../lib/money";
 import { capitalizeName } from "../lib/names";
 import { addPlayer, cancelSetup, dealChips, isHost, removePlayer, renamePlayer, setBlind, setBuyIn, togglePaid, useApp } from "../store";
-import { Avatar, MoneyField, Nav, selectAllOnFocus, scrollWindowToTop, StepButton, Stepper, Toggle } from "../ui";
+import { Avatar, ConfirmReset, MoneyField, Nav, selectAllOnFocus, scrollWindowToTop, StepButton, Stepper, Toggle } from "../ui";
+import { RESET_COPY } from "../lib/reset-copy";
 
 function BlindNote({ text, testId }: { text: string | null; testId: string }) {
   if (!text) return null;
@@ -19,6 +20,7 @@ export function SetupScreen() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const seated = new Set(game.players.map((p) => p.name.toLowerCase()));
   const regulars = app.roster.filter((r) => !seated.has(r.name.toLowerCase()));
 
@@ -27,7 +29,7 @@ export function SetupScreen() {
       <Nav
         title="New Game"
         right={
-          <button type="button" className="navbtn" onClick={() => cancelSetup()}>
+          <button type="button" className="navbtn" onClick={() => setConfirmReset(true)}>
             Cancel
           </button>
         }
@@ -150,6 +152,18 @@ export function SetupScreen() {
         </button>
         {game.players.length < 2 && <div className="sumline">Add at least one more player.</div>}
       </div>
+      {confirmReset && (
+        <ConfirmReset
+          title={RESET_COPY.setup.title}
+          body={RESET_COPY.setup.body}
+          confirmLabel={RESET_COPY.setup.confirmLabel}
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={() => {
+            cancelSetup();
+            setConfirmReset(false);
+          }}
+        />
+      )}
     </>
   );
 }

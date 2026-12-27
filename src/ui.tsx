@@ -324,6 +324,35 @@ export function MoneyField({
   );
 }
 
+/** Ask before a reset. Cancel is the safe choice and closes the sheet. */
+export function ConfirmReset({
+  title,
+  body,
+  confirmLabel,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  body: string;
+  confirmLabel: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Sheet title={title} onClose={onCancel}>
+      <p className="note">{body}</p>
+      <div className="sheet-actions">
+        <button type="button" className="btn" data-testid="reset-cancel" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className="btn sec2" data-testid="reset-confirm" onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 export function Sheet({
   title,
   onClose,

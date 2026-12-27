@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { contributionLayers, formatPot, settlePots, type PotEntrant } from "../lib/pots";
 import { useApp } from "../store";
-import { Nav } from "../ui";
+import { ConfirmReset, Nav } from "../ui";
+import { RESET_COPY } from "../lib/reset-copy";
 
 type Hand = {
   selected: string[];
@@ -24,6 +25,7 @@ export function PotsScreen() {
   const app = useApp();
   const players = app.game.players;
   const [hand, setHand] = useState<Hand>(() => memory ?? blank());
+  const [confirmReset, setConfirmReset] = useState(false);
 
   function save(next: Hand) {
     memory = next;
@@ -81,7 +83,7 @@ export function PotsScreen() {
       <Nav
         title="Side Pots"
         right={
-          <button type="button" className="navbtn" onClick={() => save(blank())}>
+          <button type="button" className="navbtn" onClick={() => setConfirmReset(true)}>
             Reset
           </button>
         }
@@ -237,6 +239,19 @@ export function PotsScreen() {
             ))}
           </div>
         </section>
+      )}
+
+      {confirmReset && (
+        <ConfirmReset
+          title={RESET_COPY.pots.title}
+          body={RESET_COPY.pots.body}
+          confirmLabel={RESET_COPY.pots.confirmLabel}
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={() => {
+            save(blank());
+            setConfirmReset(false);
+          }}
+        />
       )}
 
       {split && (

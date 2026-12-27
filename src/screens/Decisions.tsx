@@ -14,7 +14,8 @@ import { canLowerBlinds, formatChips, loadBlinds, openingMoney, saveBlinds, step
 import { decide, NEXT_STREET, potAfterCall, STREET_BOARD, type Street } from "../lib/poker/decide";
 import { activeCount, nextButton, seatPositions } from "../lib/poker/seats";
 import { useApp } from "../store";
-import { Nav, StepButton } from "../ui";
+import { ConfirmReset, Nav, StepButton } from "../ui";
+import { RESET_COPY } from "../lib/reset-copy";
 
 type Slot = { zone: "hole" | "board"; index: number };
 type Entry = "tap" | "type";
@@ -103,6 +104,7 @@ export function DecisionsScreen() {
     return fresh(defaultCount(app.game.players.length), 0, blinds.sb, blinds.bb);
   });
   memory = session;
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const positions = seatPositions(session.count, session.button);
   const inHand = activeCount(session.folded.map((out, index) => (index === 0 ? false : out)));
@@ -237,7 +239,7 @@ export function DecisionsScreen() {
       <Nav
         title="Decisions"
         right={
-          <button type="button" className="navbtn" onClick={newHand}>
+          <button type="button" className="navbtn" onClick={() => setConfirmReset(true)}>
             New hand
           </button>
         }
@@ -466,13 +468,30 @@ export function DecisionsScreen() {
       </div>
 
       <div className="dec-actions">
-        <button type="button" className="btn sec2" onClick={newHand}>
+        <button type="button" className="btn sec2" onClick={() => setConfirmReset(true)}>
           Fold
         </button>
-        <button type="button" className="btn" data-testid="dec-continue" onClick={continueHand}>
+        <button
+          type="button"
+          className="btn"
+          data-testid="dec-continue"
+          onClick={() => (session.street === "river" ? setConfirmReset(true) : continueHand())}
+        >
           {continueLabel} →
         </button>
       </div>
+      {confirmReset && (
+        <ConfirmReset
+          title={RESET_COPY.decisions.title}
+          body={RESET_COPY.decisions.body}
+          confirmLabel={RESET_COPY.decisions.confirmLabel}
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={() => {
+            newHand();
+            setConfirmReset(false);
+          }}
+        />
+      )}
     </>
   );
 }

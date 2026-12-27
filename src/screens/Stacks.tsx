@@ -3,9 +3,11 @@ import { valueCents } from "../lib/chips";
 import { formatMoney } from "../lib/money";
 import { buildStack, chipsShort, maxPerPlayer, parseStackCount, stackMoneyStatus, stackValue, type StackChip } from "../lib/stacks";
 import { activeSet, goToStep, resetStack, setBuyIn, setStackCount, startGame, syncStack, tweakStack, updateChip, useApp } from "../store";
-import { Check, ChipFace, Disc, Nav, PlainInput, StepButton, Stepper } from "../ui";
+import { Check, ChipFace, ConfirmReset, Disc, Nav, PlainInput, StepButton, Stepper } from "../ui";
+import { RESET_COPY } from "../lib/reset-copy";
 
 export function StacksScreen() {
+  const [confirmReset, setConfirmReset] = useState(false);
   const app = useApp();
   const set = activeSet(app);
   const players = app.game.players.length;
@@ -147,7 +149,7 @@ export function StacksScreen() {
 
           {custom && (
             <div style={{ textAlign: "center" }}>
-              <button type="button" className="linkish acc" onClick={() => resetStack()}>
+              <button type="button" className="linkish acc" onClick={() => setConfirmReset(true)}>
                 Use suggested stack
               </button>
             </div>
@@ -202,6 +204,18 @@ export function StacksScreen() {
             </button>
           </div>
         </>
+      )}
+      {confirmReset && (
+        <ConfirmReset
+          title={RESET_COPY.stack.title}
+          body={RESET_COPY.stack.body}
+          confirmLabel={RESET_COPY.stack.confirmLabel}
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={() => {
+            resetStack();
+            setConfirmReset(false);
+          }}
+        />
       )}
     </>
   );

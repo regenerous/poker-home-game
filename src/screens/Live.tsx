@@ -188,13 +188,12 @@ export function LiveScreen() {
         <Sheet title="Throw this game away?" onClose={() => setConfirmCancel(false)}>
           <p className="note">Nothing is saved to standings. The chip set and roster stay.</p>
           <div className="sheet-actions">
-            <button type="button" className="btn sec2" onClick={() => setConfirmCancel(false)}>
-              Keep playing
+            <button type="button" className="btn" onClick={() => setConfirmCancel(false)}>
+              Cancel
             </button>
             <button
               type="button"
-              className="btn"
-              style={{ background: "linear-gradient(180deg,#e05a52,#b33b36)" }}
+              className="btn sec2"
               onClick={() => {
                 setConfirmCancel(false);
                 cancelGame();

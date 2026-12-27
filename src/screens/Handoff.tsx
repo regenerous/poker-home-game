@@ -8,7 +8,8 @@ import {
 } from "../lib/game";
 import { buyInBigBlinds, formatMoney } from "../lib/money";
 import type { SnapChip } from "../types";
-import { ChipFace, EditableCount, MoneyField, StepButton } from "../ui";
+import { ChipFace, ConfirmReset, EditableCount, MoneyField, StepButton } from "../ui";
+import { RESET_COPY } from "../lib/reset-copy";
 
 export function useChipHandoff(chips: SnapChip[], left: Record<string, number>, initialAmount: number, bbCents: number) {
   const [amount, setAmount] = useState(initialAmount);
@@ -90,6 +91,7 @@ export function HandoffEditor({
 }) {
   const rows = [...handoff.chips].sort((a, b) => a.valueCents - b.valueCents || a.name.localeCompare(b.name));
   const blinds = buyInBigBlinds(handoff.amount, handoff.bbCents);
+  const [confirmReset, setConfirmReset] = useState(false);
   return (
     <>
       <div className="row handoff-amount">
@@ -127,7 +129,7 @@ export function HandoffEditor({
           {handoff.status.label}
         </div>
         {handoff.differs && (
-          <button type="button" className="linkish acc" data-testid="use-suggested" onClick={handoff.useSuggested}>
+          <button type="button" className="linkish acc" data-testid="use-suggested" onClick={() => setConfirmReset(true)}>
             Use suggested
           </button>
         )}
@@ -193,6 +195,18 @@ export function HandoffEditor({
           );
         })}
       </div>
+      {confirmReset && (
+        <ConfirmReset
+          title={RESET_COPY.handoff.title}
+          body={RESET_COPY.handoff.body}
+          confirmLabel={RESET_COPY.handoff.confirmLabel}
+          onCancel={() => setConfirmReset(false)}
+          onConfirm={() => {
+            handoff.useSuggested();
+            setConfirmReset(false);
+          }}
+        />
+      )}
     </>
   );
 }
