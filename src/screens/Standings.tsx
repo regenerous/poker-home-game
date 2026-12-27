@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { seatsFromSaved } from "../lib/game";
 import { buyInBigBlinds, formatMoney, formatSigned, smallBlindOfBigBlind } from "../lib/money";
-import { familySubtitle, settleWithFamilies } from "../lib/settle";
+import { familySubtitle, settleWithFamilies, settlementShareLines } from "../lib/settle";
 import { averageCents, formatWhen, standings } from "../lib/standings";
 import { Leaderboard } from "./Leaderboard";
 import { closeHistory, deleteHistory, openHistory, openSettings, setStandingsTab, useApp } from "../store";
@@ -179,6 +179,7 @@ function GameSummary({ game }: { game: SavedGame }) {
             joinedLate: p.joinedLate,
             cashedOutAt: p.cashedOutAt,
           }))}
+          settlement={settlementShareLines(result)}
         />
       </div>
       <div className="sec">Settlement</div>

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { setFamilies, useSavedFamilies } from "../store";
-import type { GameFamily, GamePlayer, RosterFamily } from "../types";
+import { deleteRosterFamily, saveRosterFamily, setFamilies, useSavedFamilies } from "../store";
+import type { GameFamily, GamePlayer, RosterFamily, RosterPlayer } from "../types";
 import { Check, Sheet, Toggle } from "../ui";
 
 export function FamiliesSheet({
@@ -213,6 +213,125 @@ function MemberChecks({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Edit remembered families without starting a game. Future nights pick these up by name. */
+export function RosterFamilies({ families, roster }: { families: RosterFamily[]; roster: RosterPlayer[] }) {
+  const [editing, setEditing] = useState<string | null>(null);
+  return (
+    <>
+      <p className="help">Families settle as one payment. You can change them here between games, and the next game uses the saved names.</p>
+      {families.map((family) =>
+        editing === family.id ? (
+          <RosterFamilyEditor key={family.id} family={family} families={families} roster={roster} onDone={() => setEditing(null)} />
+        ) : (
+          <button key={family.id} type="button" className="row" onClick={() => setEditing(family.id)} style={{ width: "100%", textAlign: "left" }}>
+            <div className="grow">
+              <div className="t1">{family.name}</div>
+              <div className="t2">{family.memberNames.join(", ")}</div>
+            </div>
+            <span className="navbtn" style={{ minHeight: 44 }}>
+              Edit
+            </span>
+          </button>
+        ),
+      )}
+      {editing === "new" ? (
+        <RosterFamilyEditor
+          family={{ id: crypto.randomUUID(), name: "", memberNames: [] }}
+          families={families}
+          roster={roster}
+          creating
+          onDone={() => setEditing(null)}
+        />
+      ) : (
+        <button type="button" className="btn sec2" data-testid="new-roster-family" onClick={() => setEditing("new")} style={{ marginTop: 12 }}>
+          New family
+        </button>
+      )}
+    </>
+  );
+}
+
+function RosterFamilyEditor({
+  family,
+  families,
+  roster,
+  creating = false,
+  onDone,
+}: {
+  family: RosterFamily;
+  families: RosterFamily[];
+  roster: RosterPlayer[];
+  creating?: boolean;
+  onDone: () => void;
+}) {
+  const [name, setName] = useState(family.name);
+  const [members, setMembers] = useState(family.memberNames);
+  const names = [...roster.map((player) => player.name), ...members.filter((member) => !roster.some((player) => player.name.toLowerCase() === member.toLowerCase()))];
+
+  function toggle(member: string) {
+    const key = member.toLowerCase();
+    setMembers(members.some((item) => item.toLowerCase() === key) ? members.filter((item) => item.toLowerCase() !== key) : [...members, member]);
+  }
+
+  return (
+    <div className="card" style={{ marginTop: 8, padding: 12 }}>
+      <input className="plain-field" aria-label="Family name" placeholder="Family name" value={name} onChange={(event) => setName(event.target.value)} />
+      <div style={{ marginTop: 8 }}>
+        {names.map((member) => {
+          const other = families.find(
+            (item) => item.id !== family.id && item.memberNames.some((name) => name.toLowerCase() === member.toLowerCase()),
+          );
+          const on = members.some((item) => item.toLowerCase() === member.toLowerCase());
+          return (
+            <button
+              key={member}
+              type="button"
+              className="row"
+              disabled={!!other}
+              onClick={() => toggle(member)}
+              style={{ width: "100%", minHeight: 44, textAlign: "left", opacity: other ? 0.45 : 1 }}
+            >
+              <span className="circle" aria-hidden style={on ? { borderColor: "transparent" } : undefined}>
+                {on && <Check size={28} />}
+              </span>
+              <span className="grow t1">{member}</span>
+              {other && <span className="t2">{other.name}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="sheet-actions">
+        <button
+          type="button"
+          className="btn"
+          disabled={members.length < 2}
+          onClick={() => {
+            saveRosterFamily({ id: family.id, name: name.trim() || "Family", memberNames: members });
+            onDone();
+          }}
+        >
+          {creating ? "Create family" : "Save"}
+        </button>
+        {!creating && (
+          <button
+            type="button"
+            className="linkish danger"
+            onClick={() => {
+              deleteRosterFamily(family.id);
+              onDone();
+            }}
+          >
+            Delete family
+          </button>
+        )}
+        <button type="button" className="btn sec2" onClick={onDone}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

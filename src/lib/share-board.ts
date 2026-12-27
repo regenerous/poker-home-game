@@ -10,9 +10,12 @@ const TEXT = '-apple-system, "Segoe UI", sans-serif';
 
 type Ctx = CanvasRenderingContext2D;
 
-export function shareBoardHeight(playerCount: number): number {
+export type ShareLine = { text: string; amount?: string };
+
+export function shareBoardHeight(playerCount: number, settlementCount = 0): number {
   const row = 148;
-  return 56 + 118 + playerCount * row + 36 + 92;
+  const settle = settlementCount > 0 ? 56 + settlementCount * 64 : 0;
+  return 56 + 118 + playerCount * row + settle + 36 + 92;
 }
 
 /** Paint the Final Results card. Rankings and nets only. */
@@ -22,10 +25,11 @@ export function paintLeaderboard(
   when: Date,
   buyInCents: number,
   startedAt: Date | null,
+  settlement: ShareLine[] = [],
 ) {
   const ranked = rankPlayers(players);
   const width = SHARE_W;
-  const height = shareBoardHeight(ranked.length);
+  const height = shareBoardHeight(ranked.length, settlement.length);
   ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, width, height);
 
@@ -72,6 +76,27 @@ export function paintLeaderboard(
     ctx.font = `500 24px ${TEXT}`;
     ctx.fillText(`bought in: ${formatMoney(player.buyInCents)}`, cardX + cardW - 36, y + 100);
     y += rowH;
+  }
+
+  if (settlement.length > 0) {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#8e8e93";
+    ctx.font = `600 28px ${TEXT}`;
+    ctx.fillText("Settlement", cardX + 36, y + 36);
+    y += 56;
+    for (const line of settlement) {
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `600 32px ${TEXT}`;
+      ctx.fillText(fit(ctx, line.text, line.amount ? 640 : 900), cardX + 36, y + 40);
+      if (line.amount) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#30d158";
+        ctx.font = `700 32px ${TEXT}`;
+        ctx.fillText(line.amount, cardX + cardW - 36, y + 40);
+      }
+      y += 64;
+    }
   }
 
   ctx.textAlign = "center";

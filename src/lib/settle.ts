@@ -340,6 +340,19 @@ export function paymentLine(p: Payment): string {
   return `${p.fromName} pays ${p.toName} ${formatMoney(p.amountCents)}${cash}`;
 }
 
+/** Lines for the shared results image: who pays whom, then even families. */
+export function settlementShareLines(result: Settlement): { text: string; amount?: string }[] {
+  const lines: { text: string; amount?: string }[] = result.payments.map((payment) => ({
+    text: `${payment.fromName} pays ${payment.toName}${payment.kind === "cash-out" ? " cash" : ""}`,
+    amount: formatMoney(payment.amountCents),
+  }));
+  for (const group of result.groups.filter((item) => item.even)) {
+    lines.push({ text: `${group.name} · Even` });
+  }
+  if (lines.length === 0) lines.push({ text: "Everyone broke even." });
+  return lines;
+}
+
 export function settlementSummary(opts: {
   buyInCents: number;
   sbCents: number;

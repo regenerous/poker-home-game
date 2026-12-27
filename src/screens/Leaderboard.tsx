@@ -1,18 +1,37 @@
 import { formatResultWhen, leaderboardShareText, rankMarker, rankPlayers, resultDetail, resultMeta, type BoardPlayer } from "../lib/leaderboard";
 import { formatMoney, formatSigned } from "../lib/money";
-import { paintLeaderboard, SHARE_SCALE, SHARE_W, shareBoardHeight } from "../lib/share-board";
+import { paintLeaderboard, SHARE_SCALE, SHARE_W, shareBoardHeight, type ShareLine } from "../lib/share-board";
 import { showFlash } from "../store";
+
+export async function shareText(text: string) {
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "Home Game • Final Results", text });
+      return;
+    }
+  } catch (err) {
+    if ((err as Error).name === "AbortError") return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    showFlash("Rankings copied");
+  } catch {
+    showFlash("Couldn't share the results");
+  }
+}
 
 export function Leaderboard({
   players,
   buyInCents,
   startedAt,
   endedAt,
+  settlement = [],
 }: {
   players: BoardPlayer[];
   buyInCents: number;
   startedAt?: Date | null;
   endedAt?: Date | null;
+  settlement?: ShareLine[];
 }) {
   const ranked = rankPlayers(players);
   const ended = endedAt ?? new Date();
@@ -20,21 +39,27 @@ export function Leaderboard({
   async function shareBoard() {
     const when = formatResultWhen(ended);
     const text = leaderboardShareText(players, when);
-    const height = shareBoardHeight(ranked.length);
+    const height = shareBoardHeight(ranked.length, settlement.length);
     const canvas = document.createElement("canvas");
     canvas.width = SHARE_W * SHARE_SCALE;
     canvas.height = height * SHARE_SCALE;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) {
+      await shareText(text);
+      return;
+    }
     ctx.scale(SHARE_SCALE, SHARE_SCALE);
-    paintLeaderboard(ctx, players, ended, buyInCents, startedAt ?? null);
+    paintLeaderboard(ctx, players, ended, buyInCents, startedAt ?? null, settlement);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (!blob) return;
+    if (!blob) {
+      await shareText(text);
+      return;
+    }
     const file = new File([blob], "home-game.png", { type: "image/png" });
     const title = "Home Game • Final Results";
     if (navigator.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title, text });
+        await navigator.share({ files: [file], title });
         return;
       } catch (err) {
         if ((err as Error).name === "AbortError") return;
@@ -46,15 +71,7 @@ export function Leaderboard({
     link.download = "home-game.png";
     link.click();
     URL.revokeObjectURL(url);
-    try {
-      if (navigator.share) await navigator.share({ title, text });
-      else {
-        await navigator.clipboard.writeText(text);
-        showFlash("Rankings copied");
-      }
-    } catch (err) {
-      if ((err as Error).name !== "AbortError") showFlash("Image saved");
-    }
+    showFlash("Results image saved");
   }
 
   return (

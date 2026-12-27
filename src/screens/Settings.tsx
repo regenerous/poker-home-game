@@ -3,6 +3,7 @@ import { categoriesOf, defaultChoices, type ImportChoices, type ImportMode, type
 import { APP_VERSION, toggleDebug } from "../debug";
 import { closeSettings, commitImport, eraseAll, exportBackup, readBackup, setHostName, showFlash, useApp } from "../store";
 import { Check, Nav, PlainInput, Sheet } from "../ui";
+import { RosterFamilies } from "./Families";
 
 export function SettingsScreen() {
   const app = useApp();
@@ -38,6 +39,9 @@ export function SettingsScreen() {
         <PlainInput className="plain-field" aria-label="Your name" value={app.settings.hostName} onChange={(e) => setHostName(e.target.value)} />
       </label>
       <p className="help">The player with this name gets the Host badge. You are always the bank, even if you don't play.</p>
+
+      <div className="sec">Families</div>
+      <RosterFamilies families={app.rosterFamilies} roster={app.roster} />
 
       <div className="sec">Backup</div>
       <p className="help">Games, the roster, and chip sets live only on this phone. Export a file before you switch phones.</p>

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/chips";
 import { applyImport, describeBackup, type ImportChoices, type ParsedBackup } from "./lib/backup";
 import { activeChips, chipsRemaining, dollarsForTotalMode, handoffFits, handoffValue, isCashedOut, savedPlayers, stackInputKey } from "./lib/game";
+import { removeFamily, upsertFamily } from "./lib/families";
 import { capitalizeName } from "./lib/names";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
@@ -507,6 +508,14 @@ export function openSettle() {
 export function ensureFamiliesSuggested() {
   if (state.game.families) return;
   patchGame({ ...state.game, families: suggestFamilies(state.rosterFamilies, state.game.players) });
+}
+
+export function saveRosterFamily(family: RosterFamily) {
+  patch({ ...state, rosterFamilies: upsertFamily(state.rosterFamilies, family) });
+}
+
+export function deleteRosterFamily(id: string) {
+  patch({ ...state, rosterFamilies: removeFamily(state.rosterFamilies, id) });
 }
 
 export function setFamilies(families: GameFamily[]) {

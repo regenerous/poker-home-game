@@ -3,7 +3,7 @@ import { countedCents, fullBuyIns, playerInCents, potCents, seatsFromGame } from
 import { Leaderboard } from "./Leaderboard";
 import { FamiliesSheet } from "./Families";
 import { formatMoney, formatSigned } from "../lib/money";
-import { bankPayments, familySubtitle, settleWithFamilies, settlementSummary, tablePayments, type FamilyGroup, type Payment } from "../lib/settle";
+import { bankPayments, familySubtitle, settleWithFamilies, settlementShareLines, settlementSummary, tablePayments, type FamilyGroup, type Payment } from "../lib/settle";
 import { ensureFamiliesSuggested, goToStep, saveGame, showFlash, togglePaidPayment, useApp } from "../store";
 import { Avatar, Check, Nav, Stepper } from "../ui";
 
@@ -151,6 +151,7 @@ export function SettleScreen() {
           joinedLate: !!p.joinedAt,
           cashedOutAt: p.cashedOutAt ?? null,
         }))}
+        settlement={settlementShareLines(result)}
       />
 
       <div className="dock">
