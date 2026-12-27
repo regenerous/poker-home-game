@@ -32,7 +32,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,ico,webmanifest}"],
         navigateFallback: "index.html",
-        cacheId: "home-game-v18",
+        cacheId: "home-game-v19",
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,

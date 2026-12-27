@@ -3,6 +3,7 @@ import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/ch
 import { applyImport, describeBackup, type ImportChoices, type ParsedBackup } from "./lib/backup";
 import { activeChips, chipsRemaining, dollarsForTotalMode, handoffFits, handoffValue, isCashedOut, savedPlayers, stackInputKey } from "./lib/game";
 import { removeFamily, upsertFamily } from "./lib/families";
+import { forgetRegular } from "./lib/roster";
 import { capitalizeName } from "./lib/names";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
@@ -508,6 +509,11 @@ export function openSettle() {
 export function ensureFamiliesSuggested() {
   if (state.game.families) return;
   patchGame({ ...state.game, families: suggestFamilies(state.rosterFamilies, state.game.players) });
+}
+
+export function deleteRegular(id: string) {
+  const next = forgetRegular(state.roster, state.rosterFamilies, id);
+  patch({ ...state, roster: next.roster, rosterFamilies: next.families });
 }
 
 export function saveRosterFamily(family: RosterFamily) {

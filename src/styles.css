@@ -695,14 +695,25 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .chip-value { color: #cfe0d6; font-weight: 600; }
 
 .regulars { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 2px; }
-.regulars button {
+.regular {
+  display: inline-flex; align-items: center;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 999px;
-  padding: 7px 12px;
+}
+.regulars button {
+  background: transparent;
+  border: 0;
+  padding: 7px 4px 7px 12px;
   font-size: 14px;
   font-weight: 650;
   color: var(--ink);
+}
+.regular-del {
+  min-width: 36px; min-height: 36px;
+  padding: 0 10px 0 4px !important;
+  color: var(--sub) !important;
+  font-size: 18px !important;
 }
 
 .swipe { position: relative; overflow: hidden; }

@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { categoriesOf, defaultChoices, type ImportChoices, type ImportMode, type ParsedBackup } from "../lib/backup";
 import { APP_VERSION, toggleDebug } from "../debug";
-import { closeSettings, commitImport, eraseAll, exportBackup, readBackup, setHostName, showFlash, useApp } from "../store";
-import { Check, Nav, PlainInput, Sheet } from "../ui";
+import { closeSettings, commitImport, deleteRegular, eraseAll, exportBackup, readBackup, setHostName, showFlash, useApp } from "../store";
+import { Check, ConfirmReset, Nav, PlainInput, Sheet } from "../ui";
 import { RosterFamilies } from "./Families";
 
 export function SettingsScreen() {
@@ -39,6 +39,9 @@ export function SettingsScreen() {
         <PlainInput className="plain-field" aria-label="Your name" value={app.settings.hostName} onChange={(e) => setHostName(e.target.value)} />
       </label>
       <p className="help">The player with this name gets the Host badge. You are always the bank, even if you don't play.</p>
+
+      <div className="sec">Regulars</div>
+      <RegularsList />
 
       <div className="sec">Families</div>
       <RosterFamilies families={app.rosterFamilies} roster={app.roster} />
@@ -129,6 +132,40 @@ export function SettingsScreen() {
         </Sheet>
       )}
     </div>
+  );
+}
+
+function RegularsList() {
+  const app = useApp();
+  const [pending, setPending] = useState<string | null>(null);
+  const person = app.roster.find((player) => player.id === pending);
+  if (app.roster.length === 0) return <p className="help">Names you add to a game are saved here as Regulars.</p>;
+  return (
+    <>
+      <p className="help">Saved names you can add again next game. Removing one does not change past games.</p>
+      <div className="card">
+        {app.roster.map((player) => (
+          <div className="row" key={player.id}>
+            <div className="grow t1">{player.name}</div>
+            <button type="button" className="linkish danger" onClick={() => setPending(player.id)}>
+              Delete
+            </button>
+          </div>
+        ))}
+      </div>
+      {person && (
+        <ConfirmReset
+          title={`Remove ${person.name}?`}
+          body={`${person.name} leaves Regulars and any family. Past games keep the name, and a game in progress keeps them at the table.`}
+          confirmLabel="Remove"
+          onCancel={() => setPending(null)}
+          onConfirm={() => {
+            deleteRegular(person.id);
+            setPending(null);
+          }}
+        />
+      )}
+    </>
   );
 }
 

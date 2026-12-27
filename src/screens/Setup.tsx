@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { buyInBigBlinds, smallBlindOfBigBlind } from "../lib/money";
 import { capitalizeName } from "../lib/names";
-import { addPlayer, cancelSetup, dealChips, isHost, removePlayer, renamePlayer, setBlind, setBuyIn, togglePaid, useApp } from "../store";
+import { addPlayer, cancelSetup, dealChips, deleteRegular, isHost, removePlayer, renamePlayer, setBlind, setBuyIn, togglePaid, useApp } from "../store";
 import { Avatar, ConfirmReset, MoneyField, Nav, selectAllOnFocus, scrollWindowToTop, StepButton, Stepper, Toggle } from "../ui";
 import { RESET_COPY } from "../lib/reset-copy";
 
@@ -21,6 +21,8 @@ export function SetupScreen() {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [forgetId, setForgetId] = useState<string | null>(null);
+  const forget = app.roster.find((player) => player.id === forgetId);
   const seated = new Set(game.players.map((p) => p.name.toLowerCase()));
   const regulars = app.roster.filter((r) => !seated.has(r.name.toLowerCase()));
 
@@ -62,9 +64,14 @@ export function SetupScreen() {
           <div className="sec">Regulars</div>
           <div className="regulars">
             {regulars.map((r) => (
-              <button key={r.id} type="button" onClick={() => addPlayer(capitalizeName(r.name))}>
-                + {capitalizeName(r.name)}
-              </button>
+              <span key={r.id} className="regular">
+                <button type="button" onClick={() => addPlayer(capitalizeName(r.name))}>
+                  + {capitalizeName(r.name)}
+                </button>
+                <button type="button" className="regular-del" aria-label={`Remove ${r.name} from Regulars`} onClick={() => setForgetId(r.id)}>
+                  ×
+                </button>
+              </span>
             ))}
           </div>
         </>
@@ -152,6 +159,18 @@ export function SetupScreen() {
         </button>
         {game.players.length < 2 && <div className="sumline">Add at least one more player.</div>}
       </div>
+      {forget && (
+        <ConfirmReset
+          title={`Remove ${forget.name}?`}
+          body={`${forget.name} leaves Regulars and any family. Past games keep the name, and a game in progress keeps them at the table.`}
+          confirmLabel="Remove"
+          onCancel={() => setForgetId(null)}
+          onConfirm={() => {
+            deleteRegular(forget.id);
+            setForgetId(null);
+          }}
+        />
+      )}
       {confirmReset && (
         <ConfirmReset
           title={RESET_COPY.setup.title}
