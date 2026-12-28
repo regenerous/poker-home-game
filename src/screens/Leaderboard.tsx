@@ -40,7 +40,7 @@ export function Leaderboard({
 
   async function shareBoard() {
     const when = formatResultWhen(ended);
-    const text = leaderboardShareText(players, when, !playMoney);
+    const text = leaderboardShareText(players, when);
     const height = shareBoardHeight(ranked.length, settlement.length);
     const canvas = document.createElement("canvas");
     canvas.width = SHARE_W * SHARE_SCALE;
@@ -97,15 +97,15 @@ export function Leaderboard({
               <div className="final-sub">{resultDetail(player)}</div>
             </div>
             <div className="final-money">
-              <div className={player.netCents >= 0 ? "final-net pos" : "final-net neg"}>{formatSignedStake(player.netCents, !playMoney)}</div>
-              <div className="final-bought">bought in: {formatStake(player.buyInCents, !playMoney)}</div>
+              <div className={player.netCents >= 0 ? "final-net pos" : "final-net neg"}>{formatSignedStake(player.netCents)}</div>
+              <div className="final-bought">bought in: {formatStake(player.buyInCents)}</div>
             </div>
           </div>
         ))}
       </div>
       <div className="final-foot">
         <div>{formatResultWhen(ended)}</div>
-        <div>{resultMeta(buyInCents, startedAt ?? null, ended, !playMoney)}</div>
+        <div>{resultMeta(buyInCents, startedAt ?? null, ended)}</div>
       </div>
     </section>
   );

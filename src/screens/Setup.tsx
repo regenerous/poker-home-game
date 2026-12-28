@@ -54,7 +54,7 @@ export function SetupScreen() {
       <div className="card">
         <div className="row" style={{ flexWrap: "wrap" }}>
           <div className="grow t1">Buy-in</div>
-          <MoneyField className="buy-field" cents={game.buyInCents} onChange={setBuyIn} label="Buy-in" min={100} max={200000} points={!isRealMoney(game)} />
+          <MoneyField className="buy-field" cents={game.buyInCents} onChange={setBuyIn} label="Buy-in" min={100} max={200000} />
           <StepButton sign="−" label="Lower buy-in" onClick={() => setBuyIn(game.buyInCents - 500)} />
           <StepButton sign="+" label="Raise buy-in" onClick={() => setBuyIn(game.buyInCents + 500)} />
           <BlindNote testId="buyin-blinds" text={buyInBigBlinds(game.buyInCents, game.bbCents)} />
@@ -62,9 +62,9 @@ export function SetupScreen() {
         <div className="row" style={{ flexWrap: "wrap" }}>
           <div className="grow t1">Blinds</div>
           <div className="money" style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <MoneyField className="blind-field" cents={game.sbCents} onChange={(c) => setBlind("sb", c)} label="Small blind" max={100000} points={!isRealMoney(game)} />
+            <MoneyField className="blind-field" cents={game.sbCents} onChange={(c) => setBlind("sb", c)} label="Small blind" max={100000} />
             <span style={{ color: "var(--sub)", fontSize: 20 }}>/</span>
-            <MoneyField className="blind-field" cents={game.bbCents} onChange={(c) => setBlind("bb", c)} label="Big blind" max={100000} points={!isRealMoney(game)} />
+            <MoneyField className="blind-field" cents={game.bbCents} onChange={(c) => setBlind("bb", c)} label="Big blind" max={100000} />
           </div>
           <BlindNote testId="blind-ratio" text={smallBlindOfBigBlind(game.sbCents, game.bbCents)} />
         </div>

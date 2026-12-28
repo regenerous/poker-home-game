@@ -61,7 +61,7 @@ export function StandingsScreen() {
                   <div className="t2">
                     {app.standingsTab === "all"
                       ? `${r.games} game${r.games === 1 ? "" : "s"} played`
-                      : `In ${formatStake(r.buyInCents, realMoney)} · Out ${formatStake(r.finalCents, realMoney)}${r.games > 1 ? ` · ${r.games} games` : ""}`}
+                      : `In ${formatStake(r.buyInCents)} · Out ${formatStake(r.finalCents)}${r.games > 1 ? ` · ${r.games} games` : ""}`}
                   </div>
                   <div className="bar">
                     <div
@@ -74,11 +74,11 @@ export function StandingsScreen() {
                 </div>
                 <div style={{ textAlign: "right", minWidth: 78 }}>
                   <div className={r.netCents >= 0 ? "money pos" : "money neg"} style={{ fontSize: 21, fontWeight: 800 }}>
-                    {formatSignedStake(r.netCents, realMoney)}
+                    {formatSignedStake(r.netCents)}
                   </div>
                   {app.standingsTab === "all" && (
                     <div className="t2" style={{ fontSize: 11.5 }}>
-                      {formatSignedStake(averageCents(r.netCents, r.games), realMoney)} / game
+                      {formatSignedStake(averageCents(r.netCents, r.games))} / game
                     </div>
                   )}
                 </div>
@@ -86,7 +86,7 @@ export function StandingsScreen() {
             ))}
           </div>
           <div className="sumline">
-            Wins and losses add up to <b>{formatStake(sum, realMoney)}</b>
+            Wins and losses add up to <b>{formatStake(sum)}</b>
           </div>
         </>
       )}
@@ -104,11 +104,11 @@ export function StandingsScreen() {
                   <div className="grow">
                     <div className="t1">{formatWhen(g.savedAt)}</div>
                     <div className="t2">
-                      {g.players.length} players · {formatStake(pot, isRealMoney(g))} in play{isRealMoney(g) ? "" : " · Play money"}
+                      {g.players.length} players · {formatStake(pot)} in play{isRealMoney(g) ? "" : " · Play money"}
                     </div>
                   </div>
                   <div className={net >= 0 ? "money pos" : "money neg"} style={{ fontWeight: 800 }}>
-                    {top ? `${top.name.split(" ")[0]} ${formatSignedStake(net, isRealMoney(g))}` : ""}
+                    {top ? `${top.name.split(" ")[0]} ${formatSignedStake(net)}` : ""}
                   </div>
                 </button>
               );
@@ -213,7 +213,7 @@ function GameSummary({ game }: { game: SavedGame }) {
       {!realMoney && <div className="play-badge" style={{ marginTop: 12 }}>Play money</div>}
       {(buyInBigBlinds(game.buyInCents, game.bbCents) || smallBlindOfBigBlind(game.sbCents, game.bbCents)) && (
         <p className="bb-note" style={{ marginTop: 12 }}>
-          {formatStake(game.buyInCents, realMoney)} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
+          {formatStake(game.buyInCents)} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
           <br />
           {smallBlindOfBigBlind(game.sbCents, game.bbCents)}
         </p>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seatsFromSaved } from "./game";
 import { formatSignedStake, formatStake, isRealMoney } from "./money";
+import { leaderboardShareText, resultMeta } from "./leaderboard";
 import { settleWithFamilies, settlementForShare, settlementShareLines, type Settlement } from "./settle";
 import { setSavedGameMoney } from "./standings";
 import type { SavedGame } from "../types";
@@ -12,10 +13,24 @@ describe("play money", () => {
     expect(isRealMoney({ realMoney: false })).toBe(false);
   });
 
-  it("formats play-money nets without a dollar sign", () => {
-    expect(formatStake(2000, false)).toBe("20 pts");
-    expect(formatSignedStake(500, false)).toBe("+5 pts");
-    expect(formatStake(2000, true)).toBe("$20.00");
+  it("formats play-money amounts in the same dollars as cash games", () => {
+    expect(formatStake(2000)).toBe("$20.00");
+    expect(formatSignedStake(500)).toBe("+$5.00");
+    expect(formatSignedStake(-500)).toBe("\u2212$5.00");
+    expect(resultMeta(2000, null, new Date())).toBe("$20.00 buy-in");
+    const text = leaderboardShareText(
+      [
+        { id: "h", name: "Hugo", color: "#3b82f6", buyInCents: 2000, finalCents: 2500 },
+        { id: "s", name: "Sarah", color: "#22c55e", buyInCents: 2000, finalCents: 1500 },
+      ],
+      "Dec 21, 2026 at 9:30 PM",
+      false,
+    );
+    expect(text).toContain("Play money");
+    expect(text).toContain("+$5.00");
+    expect(text).toContain("bought in: $20.00");
+    expect(text).not.toContain("pts");
+    expect(text).not.toMatch(/pays/i);
   });
 
   it("skips settlement lines when the night is play money", () => {

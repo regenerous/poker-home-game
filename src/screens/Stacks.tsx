@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { valueCents } from "../lib/chips";
-import { formatStake, isRealMoney } from "../lib/money";
+import { formatStake } from "../lib/money";
 import { buildStack, chipsShort, maxPerPlayer, parseStackCount, stackMoneyStatus, stackValue, type StackChip } from "../lib/stacks";
 import { activeSet, goToStep, resetStack, setBuyIn, setStackCount, startGame, syncStack, tweakStack, updateChip, useApp } from "../store";
 import { Check, ChipFace, ConfirmReset, Disc, Nav, PlainInput, StepButton, Stepper } from "../ui";
@@ -9,7 +9,6 @@ import { RESET_COPY } from "../lib/reset-copy";
 export function StacksScreen() {
   const [confirmReset, setConfirmReset] = useState(false);
   const app = useApp();
-  const realMoney = isRealMoney(app.game);
   const set = activeSet(app);
   const players = app.game.players.length;
   const chips = toStack(set);
@@ -63,10 +62,10 @@ export function StacksScreen() {
           <div className="banner warn">
             <div className="warn-dot">!</div>
             <div>
-              <div>Can&apos;t make {formatStake(app.game.buyInCents, realMoney)} exactly</div>
+              <div>Can&apos;t make {formatStake(app.game.buyInCents)} exactly</div>
               <div className="t2" style={{ fontWeight: 600, color: "#ffe3a8" }}>
                 {plan.maxCents > 0
-                  ? `The most you can deal is ${formatStake(plan.maxCents, realMoney)}. ${plan.suggestion}`
+                  ? `The most you can deal is ${formatStake(plan.maxCents)}. ${plan.suggestion}`
                   : plan.suggestion}
               </div>
             </div>
@@ -79,7 +78,7 @@ export function StacksScreen() {
             )}
             {plan.maxCents > 0 && plan.maxCents < app.game.buyInCents && (
               <button type="button" className="btn sec2" onClick={() => setBuyIn(plan.maxCents)}>
-                Use {formatStake(plan.maxCents, realMoney)} buy-in
+                Use {formatStake(plan.maxCents)} buy-in
               </button>
             )}
           </div>
@@ -89,7 +88,7 @@ export function StacksScreen() {
           <div className={`stack-pin${stuck ? " is-stuck" : ""}`} ref={pinRef} data-testid="stack-pin">
             <div className="stack-pin-row">
               <div className="money stack-amt" data-testid="stack-total">
-                {formatStake(total, realMoney)} <span>per player</span>
+                {formatStake(total)} <span>per player</span>
               </div>
               <div className={`stack-status ${money.tone}`} data-testid="stack-status">
                 {money.label}
@@ -169,10 +168,10 @@ export function StacksScreen() {
                     <ChipFace chip={{ ...c, label: c.label }} size={30} />
                     <div className="grow">
                       <div className="t1">
-                        {c.name} <span style={{ color: "var(--sub)", fontWeight: 500 }}>{formatStake(c.valueCents, realMoney)}</span>
+                        {c.name} <span style={{ color: "var(--sub)", fontWeight: 500 }}>{formatStake(c.valueCents)}</span>
                       </div>
                       <div className="stack-meta">
-                        {n} each = {formatStake(n * c.valueCents, realMoney)}
+                        {n} each = {formatStake(n * c.valueCents)}
                       </div>
                       <div className={left < 0 ? "stack-meta left-bad" : "stack-meta"}>
                         {used} of {c.owned}

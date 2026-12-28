@@ -59,15 +59,15 @@ export function CountScreen() {
               Chips counted / still on the table
             </div>
             <div className="money" style={{ fontSize: 22, fontWeight: 800, marginTop: 2 }} data-testid="counted">
-              {formatStake(counted, isRealMoney(game))} <span style={{ color: "var(--sub)", fontSize: 16, fontWeight: 600 }}>/ {formatStake(pot, isRealMoney(game))}</span>
+              {formatStake(counted)} <span style={{ color: "var(--sub)", fontSize: 16, fontWeight: 600 }}>/ {formatStake(pot)}</span>
             </div>
           </div>
           {balanced ? (
             <div className="badge ok">Balanced</div>
           ) : diff > 0 ? (
-            <div className="badge short">{formatStake(diff, isRealMoney(game))} short</div>
+            <div className="badge short">{formatStake(diff)} short</div>
           ) : diff < 0 ? (
-            <div className="badge over">{formatStake(-diff, isRealMoney(game))} over</div>
+            <div className="badge over">{formatStake(-diff)} over</div>
           ) : (
             <div className="badge short">
               {game.players.filter((p) => p.confirmed).length} of {game.players.length}
@@ -77,7 +77,7 @@ export function CountScreen() {
         <div className="meter">
           <div style={{ width: `${pct}%`, background: balanced ? "var(--acc)" : "var(--amber)" }} />
         </div>
-        {walked > 0 && <p className="t2" style={{ marginTop: 8 }}>{formatStake(walked, isRealMoney(game))} already walked with players who cashed out.</p>}
+        {walked > 0 && <p className="t2" style={{ marginTop: 8 }}>{formatStake(walked)} already walked with players who cashed out.</p>}
         {over.map((row) => (
           <p className="t2" key={row.id} style={{ marginTop: 8, color: "var(--amber)" }}>
             {row.counted} {row.name} counted, and the set only has {row.owned}.
@@ -88,7 +88,7 @@ export function CountScreen() {
       {done.length > 0 && (
         <div className="card" style={{ marginTop: 10 }}>
           {done.map((p) => (
-            <PlayerLine key={p.id} player={p} chips={chips} realMoney={isRealMoney(game)} onOpen={() => setCounting(p.id)} done />
+            <PlayerLine key={p.id} player={p} chips={chips} onOpen={() => setCounting(p.id)} done />
           ))}
         </div>
       )}
@@ -103,7 +103,7 @@ export function CountScreen() {
               </div>
             </div>
             <div className="money" style={{ color: balanced ? "var(--acc)" : "var(--amber)", fontWeight: 800, fontSize: 19 }} data-testid={`total-${active.name}`}>
-              {formatStake(playerStackCents(active, allChips), isRealMoney(game))}
+              {formatStake(playerStackCents(active, allChips))}
             </div>
           </div>
           <div className="pad">
@@ -115,7 +115,7 @@ export function CountScreen() {
                 By weight
               </button>
               <button type="button" className={active.countMode === "total" ? "on" : ""} onClick={() => setCountMode(active.id, "total")}>
-                {isRealMoney(game) ? "By $" : "By total"}
+                By $
               </button>
             </div>
           </div>
@@ -129,10 +129,9 @@ export function CountScreen() {
               onAdd={revealColor}
               onRemove={hideColor}
               hidden={hidden}
-              realMoney={isRealMoney(game)}
             />
           ) : active.countMode === "total" ? (
-            <MoneyField className="total-field" cents={active.totalCents} label={`${active.name} chip total`} onChange={(c) => setPlayerTotal(active.id, c)} max={5000000} points={!isRealMoney(game)} />
+            <MoneyField className="total-field" cents={active.totalCents} label={`${active.name} chip total`} onChange={(c) => setPlayerTotal(active.id, c)} max={5000000} />
           ) : (
             <>
               {chips.map((c) => {
@@ -142,9 +141,9 @@ export function CountScreen() {
                   <div className="row" key={c.id} style={{ minHeight: 44, padding: "4px 12px" }}>
                     <ChipFace chip={c} size={30} />
                     <div className="grow" style={{ fontSize: 15, fontWeight: 600 }}>
-                      {c.name} <span style={{ color: "var(--sub)", fontWeight: 500, fontSize: 13 }}>{formatStake(c.valueCents, isRealMoney(game))}</span>
+                      {c.name} <span style={{ color: "var(--sub)", fontWeight: 500, fontSize: 13 }}>{formatStake(c.valueCents)}</span>
                     </div>
-                    <div className="money count-sub">{formatStake(n * c.valueCents, isRealMoney(game))}</div>
+                    <div className="money count-sub">{formatStake(n * c.valueCents)}</div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       {extra && n === 0 && (
                         <button type="button" className="linkish" aria-label={`Remove ${c.name}`} onClick={() => hideColor(c.id)}>
@@ -158,7 +157,7 @@ export function CountScreen() {
                   </div>
                 );
               })}
-              <AddColor hidden={hidden} realMoney={isRealMoney(game)} onAdd={revealColor} />
+              <AddColor hidden={hidden} onAdd={revealColor} />
             </>
           )}
           <div style={{ padding: "8px 12px 12px" }}>
@@ -172,7 +171,7 @@ export function CountScreen() {
       {waiting.length > 0 && (
         <div className="card" style={{ marginTop: 10 }}>
           {waiting.map((p) => (
-            <PlayerLine key={p.id} player={p} chips={chips} realMoney={isRealMoney(game)} onOpen={() => setCounting(p.id)} />
+            <PlayerLine key={p.id} player={p} chips={chips} onOpen={() => setCounting(p.id)} />
           ))}
         </div>
       )}
@@ -183,13 +182,11 @@ export function CountScreen() {
 function PlayerLine({
   player,
   chips,
-  realMoney,
   done,
   onOpen,
 }: {
   player: GamePlayer;
   chips: SnapChip[];
-  realMoney: boolean;
   done?: boolean;
   onOpen: () => void;
 }) {
@@ -204,7 +201,7 @@ function PlayerLine({
       {done ? (
         <>
           <div className="money" style={{ fontWeight: 700 }}>
-            {formatStake(playerStackCents(player, chips), realMoney)}
+            {formatStake(playerStackCents(player, chips))}
           </div>
           <Check />
         </>
@@ -226,14 +223,12 @@ function WeightCount({
   onChange,
   onAdd,
   onRemove,
-  realMoney,
 }: {
   playerId: string;
   weights: Record<string, number>;
   chips: SnapChip[];
   extraIds: string[];
   hidden: SnapChip[];
-  realMoney: boolean;
   onChange: (playerId: string, chipId: string, cg: number) => void;
   onAdd: (id: string) => void;
   onRemove: (id: string) => void;
@@ -280,12 +275,12 @@ function WeightCount({
           </div>
         );
       })}
-      <AddColor hidden={hidden} realMoney={realMoney} onAdd={onAdd} />
+      <AddColor hidden={hidden} onAdd={onAdd} />
     </div>
   );
 }
 
-export function AddColor({ hidden, onAdd, realMoney = true }: { hidden: SnapChip[]; onAdd: (id: string) => void; realMoney?: boolean }) {
+export function AddColor({ hidden, onAdd }: { hidden: SnapChip[]; onAdd: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   if (!hidden.length) return null;
   return (
@@ -299,7 +294,7 @@ export function AddColor({ hidden, onAdd, realMoney = true }: { hidden: SnapChip
             <button key={chip.id} type="button" className="row" onClick={() => { onAdd(chip.id); setOpen(false); }}>
               <ChipFace chip={chip} size={28} />
               <div className="grow t1" style={{ fontSize: 16 }}>
-                {chip.name} <span style={{ color: "var(--sub)", fontWeight: 500 }}>{formatStake(chip.valueCents, realMoney)}</span>
+                {chip.name} <span style={{ color: "var(--sub)", fontWeight: 500 }}>{formatStake(chip.valueCents)}</span>
               </div>
             </button>
           ))}

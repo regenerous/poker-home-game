@@ -72,10 +72,10 @@ export function paintLeaderboard(
     ctx.textAlign = "right";
     ctx.fillStyle = player.netCents >= 0 ? "#30d158" : "#ff453a";
     ctx.font = `700 40px ${TEXT}`;
-    ctx.fillText(formatSignedStake(player.netCents, !playMoney), cardX + cardW - 36, y + 58);
+    ctx.fillText(formatSignedStake(player.netCents), cardX + cardW - 36, y + 58);
     ctx.fillStyle = "#8e8e93";
     ctx.font = `500 24px ${TEXT}`;
-    ctx.fillText(`bought in: ${formatStake(player.buyInCents, !playMoney)}`, cardX + cardW - 36, y + 100);
+    ctx.fillText(`bought in: ${formatStake(player.buyInCents)}`, cardX + cardW - 36, y + 100);
     y += rowH;
   }
 
@@ -105,7 +105,7 @@ export function paintLeaderboard(
   ctx.font = `500 26px ${TEXT}`;
   const foot = cardY + cardH - 64;
   ctx.fillText(formatResultWhen(when), width / 2, foot);
-  ctx.fillText(resultMeta(buyInCents, startedAt, when, !playMoney), width / 2, foot + 36);
+  ctx.fillText(resultMeta(buyInCents, startedAt, when), width / 2, foot + 36);
 }
 
 function fit(ctx: Ctx, text: string, maxWidth: number) {

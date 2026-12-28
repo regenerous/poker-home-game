@@ -78,13 +78,13 @@ export function SettleScreen() {
       {balanced ? (
         <div className="banner good">
           <Check />
-          <div>Balanced · all {formatStake(pot, realMoney)} of chips counted</div>
+          <div>Balanced · all {formatStake(pot)} of chips counted</div>
         </div>
       ) : (
         <div className="banner warn">
           <div className="warn-dot">!</div>
           <div>
-            Count is {formatStake(Math.abs(pot - counted), realMoney)} {counted < pot ? "short" : "over"}. Go back and fix it before saving.
+            Count is {formatStake(Math.abs(pot - counted))} {counted < pot ? "short" : "over"}. Go back and fix it before saving.
           </div>
         </div>
       )}

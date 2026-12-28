@@ -1,4 +1,4 @@
-import { formatMoney, formatSigned, formatSignedStake, formatStake } from "./money";
+import { formatMoney, formatSigned } from "./money";
 
 export type BoardPlayer = {
   id: string;
@@ -69,8 +69,8 @@ export function formatDuration(start: Date, end: Date): string {
   return `${hours}h ${rest}m`;
 }
 
-export function resultMeta(buyInCents: number, startedAt: Date | null, endedAt: Date, realMoney = true): string {
-  const buyIn = `${realMoney ? formatMoney(buyInCents) : formatStake(buyInCents, false)} buy-in`;
+export function resultMeta(buyInCents: number, startedAt: Date | null, endedAt: Date): string {
+  const buyIn = `${formatMoney(buyInCents)} buy-in`;
   if (!startedAt) return buyIn;
   return `${buyIn} • ${formatDuration(startedAt, endedAt)}`;
 }
@@ -80,8 +80,8 @@ export function leaderboardShareText(players: BoardPlayer[], when: string, realM
   const lines = [realMoney ? "Home Game • Final Results" : "Home Game • Final Results • Play money", when, ""];
   for (const player of rankPlayers(players)) {
     const mark = player.rank <= 3 ? rankMarker(player.rank) : String(player.rank);
-    lines.push(`${mark} ${player.name} ${realMoney ? formatSigned(player.netCents) : formatSignedStake(player.netCents, false)}`);
-    lines.push(`   ${resultDetail(player)} · bought in: ${realMoney ? formatMoney(player.buyInCents) : formatStake(player.buyInCents, false)}`);
+    lines.push(`${mark} ${player.name} ${formatSigned(player.netCents)}`);
+    lines.push(`   ${resultDetail(player)} · bought in: ${formatMoney(player.buyInCents)}`);
   }
   return lines.join("\n");
 }
