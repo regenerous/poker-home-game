@@ -1,5 +1,5 @@
 import { formatResultWhen, leaderboardShareText, rankMarker, rankPlayers, resultDetail, resultMeta, type BoardPlayer } from "../lib/leaderboard";
-import { formatMoney, formatSigned } from "../lib/money";
+import { formatSignedStake, formatStake } from "../lib/money";
 import { paintLeaderboard, SHARE_SCALE, SHARE_W, shareBoardHeight, type ShareLine } from "../lib/share-board";
 import { showFlash } from "../store";
 
@@ -26,19 +26,21 @@ export function Leaderboard({
   startedAt,
   endedAt,
   settlement = [],
+  playMoney = false,
 }: {
   players: BoardPlayer[];
   buyInCents: number;
   startedAt?: Date | null;
   endedAt?: Date | null;
   settlement?: ShareLine[];
+  playMoney?: boolean;
 }) {
   const ranked = rankPlayers(players);
   const ended = endedAt ?? new Date();
 
   async function shareBoard() {
     const when = formatResultWhen(ended);
-    const text = leaderboardShareText(players, when);
+    const text = leaderboardShareText(players, when, !playMoney);
     const height = shareBoardHeight(ranked.length, settlement.length);
     const canvas = document.createElement("canvas");
     canvas.width = SHARE_W * SHARE_SCALE;
@@ -49,7 +51,7 @@ export function Leaderboard({
       return;
     }
     ctx.scale(SHARE_SCALE, SHARE_SCALE);
-    paintLeaderboard(ctx, players, ended, buyInCents, startedAt ?? null, settlement);
+    paintLeaderboard(ctx, players, ended, buyInCents, startedAt ?? null, playMoney ? [] : settlement, playMoney);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {
       await shareText(text);
@@ -84,6 +86,7 @@ export function Leaderboard({
       </div>
       <div className="final-card">
         <h2 className="final-title">Final Results</h2>
+        {playMoney && <div className="play-badge" style={{ margin: "0 0 8px" }}>Play money</div>}
         {ranked.map((player) => (
           <div className="final-row" key={player.id}>
             <div className={player.rank <= 3 ? "final-rank medal" : "final-rank num"} aria-label={`Place ${player.rank}`}>
@@ -94,15 +97,15 @@ export function Leaderboard({
               <div className="final-sub">{resultDetail(player)}</div>
             </div>
             <div className="final-money">
-              <div className={player.netCents >= 0 ? "final-net pos" : "final-net neg"}>{formatSigned(player.netCents)}</div>
-              <div className="final-bought">bought in: {formatMoney(player.buyInCents)}</div>
+              <div className={player.netCents >= 0 ? "final-net pos" : "final-net neg"}>{formatSignedStake(player.netCents, !playMoney)}</div>
+              <div className="final-bought">bought in: {formatStake(player.buyInCents, !playMoney)}</div>
             </div>
           </div>
         ))}
       </div>
       <div className="final-foot">
         <div>{formatResultWhen(ended)}</div>
-        <div>{resultMeta(buyInCents, startedAt ?? null, ended)}</div>
+        <div>{resultMeta(buyInCents, startedAt ?? null, ended, !playMoney)}</div>
       </div>
     </section>
   );

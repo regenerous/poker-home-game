@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { cashedOutCents, cashCollectedCents, chipsRemaining, isCashedOut, playerInCents, potCents, tableTargetCents } from "../lib/game";
-import { buyInBigBlinds, formatMoney, smallBlindOfBigBlind } from "../lib/money";
-import { cancelGame, endGame, rebuy, undoCashOut, undoRebuy, useApp } from "../store";
-import { Avatar, Nav, Sheet, Stepper } from "../ui";
+import { buyInBigBlinds, formatStake, isRealMoney, smallBlindOfBigBlind } from "../lib/money";
+import { cancelGame, endGame, rebuy, setRealMoney, undoCashOut, undoRebuy, useApp } from "../store";
+import { Avatar, Nav, PlayMoneyBar, Sheet, Stepper } from "../ui";
 import { HandoffEditor, useChipHandoff } from "./Handoff";
 import { CashOutSheet, JoinSheet, cashedLabel } from "./TableActions";
 
@@ -34,14 +34,15 @@ export function LiveScreen() {
         title="Live Game"
         right={
           <div className="navbtn sub">
-            Blinds {formatMoney(game.sbCents)}/{formatMoney(game.bbCents)}
+            Blinds {formatStake(game.sbCents, isRealMoney(game))}/{formatStake(game.bbCents, isRealMoney(game))}
           </div>
         }
       />
       <Stepper step={3} />
+      <PlayMoneyBar realMoney={isRealMoney(game)} onChange={setRealMoney} />
       {buyInBigBlinds(game.buyInCents, game.bbCents) && (
         <p className="bb-note" style={{ margin: "0 2px 10px" }}>
-          {formatMoney(game.buyInCents)} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
+          {formatStake(game.buyInCents, isRealMoney(game))} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
           <br />
           {smallBlindOfBigBlind(game.sbCents, game.bbCents)}
         </p>
@@ -51,7 +52,7 @@ export function LiveScreen() {
           <div>
             <div className="kicker">Money in play</div>
             <div className="money hero-amt" data-testid="pot">
-              {formatMoney(pot)}
+              {formatStake(pot, isRealMoney(game))}
             </div>
           </div>
           <div style={{ textAlign: "right", paddingTop: 2 }}>
@@ -63,7 +64,7 @@ export function LiveScreen() {
             </div>
             {walked > 0 && (
               <div className="t2" style={{ fontSize: 12 }}>
-                On table {formatMoney(onTable)}
+                On table {formatStake(onTable, isRealMoney(game))}
               </div>
             )}
           </div>
@@ -75,11 +76,11 @@ export function LiveScreen() {
         <div className="legend">
           <span>
             <i className="dot" style={{ background: "var(--acc)" }} />
-            Cash in bank <b className="money">{formatMoney(cash)}</b>
+            Cash in bank <b className="money">{formatStake(cash, isRealMoney(game))}</b>
           </span>
           <span>
             <i className="dot" style={{ background: "var(--amber)" }} />
-            Owed, no cash <b className="money">{formatMoney(owed)}</b>
+            Owed, no cash <b className="money">{formatStake(owed, isRealMoney(game))}</b>
           </span>
         </div>
       </div>
@@ -103,7 +104,7 @@ export function LiveScreen() {
                   {gone && <span className="pill host">OUT</span>}
                 </div>
                 <div className="t2 money">
-                  {gone && p.cashedOutAt ? cashedLabel(p.cashedOutAt) : inLine(p, game.buyInCents, game.rebuys)}
+                  {gone && p.cashedOutAt ? cashedLabel(p.cashedOutAt) : inLine(p, game.buyInCents, game.rebuys, isRealMoney(game))}
                   {p.joinedAt ? ` · joined ${new Date(p.joinedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}` : ""}
                 </div>
               </div>
@@ -212,15 +213,16 @@ function inLine(
   player: { id: string; buyIns: number; stakeCents?: number | null },
   buyInCents: number,
   rebuys: { playerId: string; cents: number }[],
+  realMoney: boolean,
 ): string {
   const extra = rebuys.filter((r) => r.playerId === player.id);
   const total = playerInCents(player, buyInCents, extra.map((r) => ({ ...r, chips: {} })));
   const base = player.stakeCents != null ? player.stakeCents : player.buyIns * buyInCents;
   const odd = extra.some((r) => r.cents !== buyInCents) || (player.stakeCents != null && player.stakeCents !== buyInCents);
   const stacks = player.buyIns + extra.filter((r) => r.cents === buyInCents).length;
-  if (!odd) return `In ${formatMoney(total)} · ${stacks} buy-in${stacks === 1 ? "" : "s"}`;
+  if (!odd) return `In ${formatStake(total, realMoney)} · ${stacks} buy-in${stacks === 1 ? "" : "s"}`;
   const rebuySum = extra.reduce((s, r) => s + r.cents, 0);
-  const parts = [`In ${formatMoney(total)}`, `buy-in ${formatMoney(base)}`];
-  if (rebuySum > 0) parts.push(`rebuy ${formatMoney(rebuySum)}`);
+  const parts = [`In ${formatStake(total, realMoney)}`, `buy-in ${formatStake(base, realMoney)}`];
+  if (rebuySum > 0) parts.push(`rebuy ${formatStake(rebuySum, realMoney)}`);
   return parts.join(" · ");
 }

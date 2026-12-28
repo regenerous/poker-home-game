@@ -340,6 +340,11 @@ export function paymentLine(p: Payment): string {
   return `${p.fromName} pays ${p.toName} ${formatMoney(p.amountCents)}${cash}`;
 }
 
+/** Play-money nights have no settlement to share. */
+export function settlementForShare(realMoney: boolean, result: Settlement): { text: string; amount?: string }[] {
+  return realMoney ? settlementShareLines(result) : [];
+}
+
 /** Lines for the shared results image: who pays whom, then even families. */
 export function settlementShareLines(result: Settlement): { text: string; amount?: string }[] {
   const lines: { text: string; amount?: string }[] = result.payments.map((payment) => ({

@@ -1,4 +1,4 @@
-import { formatMoney, formatSigned } from "./money";
+import { formatSignedStake, formatStake } from "./money";
 import { formatResultWhen, rankMarker, rankPlayers, resultDetail, resultMeta, type BoardPlayer } from "./leaderboard";
 
 /** Logical width. The bitmap is twice this so medals stay sharp. */
@@ -26,6 +26,7 @@ export function paintLeaderboard(
   buyInCents: number,
   startedAt: Date | null,
   settlement: ShareLine[] = [],
+  playMoney = false,
 ) {
   const ranked = rankPlayers(players);
   const width = SHARE_W;
@@ -44,7 +45,7 @@ export function paintLeaderboard(
   ctx.textAlign = "left";
   ctx.fillStyle = "#8e8e93";
   ctx.font = `600 34px ${TEXT}`;
-  ctx.fillText("Home Game • Final Results", cardX + 36, cardY + 64);
+  ctx.fillText(playMoney ? "Home Game • Final Results • Play money" : "Home Game • Final Results", cardX + 36, cardY + 64);
 
   let y = cardY + 96;
   for (const player of ranked) {
@@ -71,10 +72,10 @@ export function paintLeaderboard(
     ctx.textAlign = "right";
     ctx.fillStyle = player.netCents >= 0 ? "#30d158" : "#ff453a";
     ctx.font = `700 40px ${TEXT}`;
-    ctx.fillText(formatSigned(player.netCents), cardX + cardW - 36, y + 58);
+    ctx.fillText(formatSignedStake(player.netCents, !playMoney), cardX + cardW - 36, y + 58);
     ctx.fillStyle = "#8e8e93";
     ctx.font = `500 24px ${TEXT}`;
-    ctx.fillText(`bought in: ${formatMoney(player.buyInCents)}`, cardX + cardW - 36, y + 100);
+    ctx.fillText(`bought in: ${formatStake(player.buyInCents, !playMoney)}`, cardX + cardW - 36, y + 100);
     y += rowH;
   }
 
@@ -104,7 +105,7 @@ export function paintLeaderboard(
   ctx.font = `500 26px ${TEXT}`;
   const foot = cardY + cardH - 64;
   ctx.fillText(formatResultWhen(when), width / 2, foot);
-  ctx.fillText(resultMeta(buyInCents, startedAt, when), width / 2, foot + 36);
+  ctx.fillText(resultMeta(buyInCents, startedAt, when, !playMoney), width / 2, foot + 36);
 }
 
 function fit(ctx: Ctx, text: string, maxWidth: number) {

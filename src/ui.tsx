@@ -2,7 +2,7 @@ import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react
 import type { Tab } from "./types";
 import { createPortal } from "react-dom";
 import { parseChipCount } from "./lib/count";
-import { formatMoney, parseDollarsToCents } from "./lib/money";
+import { formatMoney, formatPoints, parseDollarsToCents } from "./lib/money";
 
 /** iOS Safari ignores select() during focus. Set the range again on the next turn. */
 export function selectAllOnFocus(el: HTMLInputElement | HTMLTextAreaElement) {
@@ -289,6 +289,7 @@ export function MoneyField({
   className,
   min = 0,
   max = 1_000_000,
+  points = false,
 }: {
   cents: number;
   onChange: (cents: number) => void;
@@ -296,6 +297,7 @@ export function MoneyField({
   className?: string;
   min?: number;
   max?: number;
+  points?: boolean;
 }) {
   const [text, setText] = useState<string | null>(null);
   return (
@@ -303,7 +305,7 @@ export function MoneyField({
       aria-label={label}
       inputMode="decimal"
       className={className ? `money-field ${className}` : "money-field"}
-      value={text ?? formatMoney(cents)}
+      value={text ?? (points ? formatPoints(cents) : formatMoney(cents))}
       spellCheck={false}
       autoCorrect="off"
       autoCapitalize="off"
@@ -321,6 +323,20 @@ export function MoneyField({
         scrollWindowToTop();
       }}
     />
+  );
+}
+
+export function PlayMoneyBar({ realMoney, onChange }: { realMoney: boolean; onChange?: (realMoney: boolean) => void }) {
+  if (realMoney && !onChange) return null;
+  return (
+    <div className="play-bar">
+      {!realMoney && <span className="play-badge">Play money</span>}
+      {onChange && (
+        <button type="button" className="linkish acc" onClick={() => onChange(!realMoney)}>
+          {realMoney ? "Switch to play money" : "Switch to real money"}
+        </button>
+      )}
+    </div>
   );
 }
 

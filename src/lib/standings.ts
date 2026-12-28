@@ -20,8 +20,14 @@ export function sameLocalDay(iso: string, now: Date): boolean {
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
 }
 
-export function standings(games: SavedGame[], mode: "tonight" | "all", now = new Date()): StandingRow[] {
-  const list = mode === "tonight" ? games.filter((g) => sameLocalDay(g.savedAt, now)) : games;
+export function standings(
+  games: SavedGame[],
+  mode: "tonight" | "all",
+  now = new Date(),
+  kind: "real" | "play" = "real",
+): StandingRow[] {
+  const mine = games.filter((game) => (kind === "play" ? game.realMoney === false : game.realMoney !== false));
+  const list = mode === "tonight" ? mine.filter((g) => sameLocalDay(g.savedAt, now)) : mine;
   const map = new Map<string, StandingRow>();
   for (const game of list) {
     for (const p of game.players) {

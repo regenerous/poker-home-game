@@ -1,3 +1,28 @@
+/** Missing on older saved games means the night was played for real money. */
+export function isRealMoney(game: { realMoney?: boolean } | null | undefined): boolean {
+  return game?.realMoney !== false;
+}
+
+/** Play-money amounts use the same units as cash, without a dollar sign. */
+export function formatPoints(cents: number): string {
+  const abs = Math.abs(Math.trunc(cents));
+  const whole = Math.floor(abs / 100);
+  const frac = abs % 100;
+  const body = frac === 0 ? String(whole) : `${whole}.${frac.toString().padStart(2, "0")}`;
+  return cents < 0 ? `\u2212${body}` : body;
+}
+
+export function formatStake(cents: number, realMoney: boolean): string {
+  return realMoney ? formatMoney(cents) : `${formatPoints(cents)} pts`;
+}
+
+export function formatSignedStake(cents: number, realMoney: boolean): string {
+  if (realMoney) return formatSigned(cents);
+  if (cents > 0) return `+${formatPoints(cents)} pts`;
+  if (cents < 0) return `\u2212${formatPoints(Math.abs(cents))} pts`;
+  return "0 pts";
+}
+
 /** Every amount in the app is an integer number of cents. */
 
 export function formatMoney(cents: number): string {

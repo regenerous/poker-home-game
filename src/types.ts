@@ -88,6 +88,8 @@ export type Game = {
   extraColorIds?: string[];
   /** Undefined until settle suggests a grouping. An empty list means they settle individually. */
   families?: GameFamily[];
+  /** False for a play-money night. Missing means real money. */
+  realMoney?: boolean;
 };
 
 export type SavedGame = {
@@ -111,6 +113,8 @@ export type SavedGame = {
   startedAt?: string | null;
   endedAt?: string | null;
   families?: GameFamily[];
+  /** False for a play-money night. Missing means real money. */
+  realMoney?: boolean;
 };
 
 export type Rebuy = {

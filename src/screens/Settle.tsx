@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { countedCents, fullBuyIns, playerInCents, potCents, seatsFromGame } from "../lib/game";
 import { Leaderboard } from "./Leaderboard";
 import { FamiliesSheet } from "./Families";
-import { formatMoney, formatSigned } from "../lib/money";
-import { bankPayments, familySubtitle, settleWithFamilies, settlementShareLines, settlementSummary, tablePayments, type FamilyGroup, type Payment } from "../lib/settle";
+import { formatMoney, formatSigned, formatStake, isRealMoney } from "../lib/money";
+import { bankPayments, familySubtitle, settleWithFamilies, settlementForShare, settlementSummary, tablePayments, type FamilyGroup, type Payment } from "../lib/settle";
 import { ensureFamiliesSuggested, goToStep, saveGame, showFlash, togglePaidPayment, useApp } from "../store";
-import { Avatar, Check, Nav, Stepper } from "../ui";
+import { Avatar, Check, Nav, PlayMoneyBar, Stepper } from "../ui";
 
 export function SettleScreen() {
   const app = useApp();
@@ -19,6 +19,7 @@ export function SettleScreen() {
   const pot = potCents(game);
   const counted = countedCents(game, chips);
   const balanced = counted === pot;
+  const realMoney = isRealMoney(game);
   const table = tablePayments(result);
   const bank = bankPayments(result);
   const cashIn = result.collectedCents + result.receivedCents;
@@ -55,7 +56,7 @@ export function SettleScreen() {
   return (
     <>
       <Nav
-        title="Settle Up"
+        title={realMoney ? "Settle Up" : "Final results"}
         right={
           <button type="button" className="navbtn" onClick={() => void share()}>
             Share
@@ -63,11 +64,12 @@ export function SettleScreen() {
         }
       />
       <Stepper step={5} onBack={(n) => n === 4 && goToStep("count")} />
+      {!realMoney && <PlayMoneyBar realMoney={false} />}
 
-      <button type="button" className="btn sec2" data-testid="group-families" onClick={() => setFamiliesOpen(true)} style={{ margin: "4px 0 12px" }}>
+      {realMoney && <button type="button" className="btn sec2" data-testid="group-families" onClick={() => setFamiliesOpen(true)} style={{ margin: "4px 0 12px" }}>
         {families.length ? `Families · ${families.length}` : "Group into families"}
-      </button>
-      {families.length > 0 && (
+      </button>}
+      {realMoney && families.length > 0 && (
         <p className="help" style={{ marginTop: -4 }}>
           {families.map((family) => family.name).join(" · ")} settle as one payment each.
         </p>
@@ -76,18 +78,18 @@ export function SettleScreen() {
       {balanced ? (
         <div className="banner good">
           <Check />
-          <div>Balanced · all {formatMoney(pot)} of chips counted</div>
+          <div>Balanced · all {formatStake(pot, realMoney)} of chips counted</div>
         </div>
       ) : (
         <div className="banner warn">
           <div className="warn-dot">!</div>
           <div>
-            Count is {formatMoney(Math.abs(pot - counted))} {counted < pot ? "short" : "over"}. Go back and fix it before saving.
+            Count is {formatStake(Math.abs(pot - counted), realMoney)} {counted < pot ? "short" : "over"}. Go back and fix it before saving.
           </div>
         </div>
       )}
 
-      {(table.length > 0 || even.length > 0) && (
+      {realMoney && (table.length > 0 || even.length > 0) && (
         <>
           <div className="sec">
             <span>Players pay each other</span>
@@ -104,11 +106,11 @@ export function SettleScreen() {
         </>
       )}
 
-      <div className="sec">
+      {realMoney && <div className="sec">
         <span>Cash from the bank (you)</span>
         <b className="quiet">{seats.some((s) => s.paidCash) ? "paid cash" : "the drawer"}</b>
-      </div>
-      <div className="card">
+      </div>}
+      {realMoney && <div className="card">
         {bank.map((p) => (
           <PayRow
             key={p.id}
@@ -135,7 +137,7 @@ export function SettleScreen() {
             {result.bankDeltaCents === 0 ? "Even ✓" : formatSigned(result.bankDeltaCents)}
           </div>
         </div>
-      </div>
+      </div>}
 
       <Leaderboard
         buyInCents={game.buyInCents}
@@ -151,11 +153,12 @@ export function SettleScreen() {
           joinedLate: !!p.joinedAt,
           cashedOutAt: p.cashedOutAt ?? null,
         }))}
-        settlement={settlementShareLines(result)}
+        settlement={settlementForShare(realMoney, result)}
+        playMoney={!realMoney}
       />
 
       <div className="dock">
-        <button type="button" className="btn" data-testid="save" disabled={!balanced || result.bankDeltaCents !== 0} onClick={() => saveGame()}>
+        <button type="button" className="btn" data-testid="save" disabled={!balanced || (realMoney && result.bankDeltaCents !== 0)} onClick={() => saveGame()}>
           Save Game to Standings
         </button>
       </div>

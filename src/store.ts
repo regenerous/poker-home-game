@@ -12,12 +12,14 @@ import type { DB, Game, GameFamily, GamePlayer, RosterFamily, RosterPlayer, Save
 const KEY = "homegame.v1";
 
 export type StandingsTab = "tonight" | "all";
+export type StandingsKind = "real" | "play";
 
 type Extra = {
   flash: string | null;
   settingsOpen: boolean;
   tab: Tab;
   standingsTab: StandingsTab;
+  standingsKind: StandingsKind;
   /** History game open as a full-screen detail. */
   historyId: string | null;
 };
@@ -25,7 +27,7 @@ type Extra = {
 export type Snapshot = DB & Extra;
 
 let state: DB = load();
-let extra: Extra = { flash: null, settingsOpen: false, tab: "game", standingsTab: "tonight", historyId: null };
+let extra: Extra = { flash: null, settingsOpen: false, tab: "game", standingsTab: "tonight", standingsKind: "real", historyId: null };
 let snapshot: Snapshot = compose();
 const listeners = new Set<() => void>();
 let flashTimer = 0;
@@ -94,6 +96,15 @@ export function setTab(tab: Tab) {
 export function setStandingsTab(standingsTab: StandingsTab) {
   extra = { ...extra, standingsTab };
   publish(false);
+}
+
+export function setStandingsKind(standingsKind: StandingsKind) {
+  extra = { ...extra, standingsKind };
+  publish(false);
+}
+
+export function setRealMoney(realMoney: boolean) {
+  patchGame({ ...state.game, realMoney });
 }
 
 export function openSettings() {
@@ -557,11 +568,12 @@ export function saveGame() {
     endedAt,
     players,
     families: state.game.families ?? [],
+    realMoney: state.game.realMoney !== false,
   };
   let roster = state.roster;
   for (const p of state.game.players) roster = upsertRoster(roster, p);
   state = { ...state, roster, history: [saved, ...state.history], game: newGame(state.settings.hostName) };
-  extra = { ...extra, tab: "standings", standingsTab: "tonight", historyId: null };
+  extra = { ...extra, tab: "standings", standingsTab: "tonight", standingsKind: saved.realMoney === false ? "play" : "real", historyId: null };
   publish(true);
   showFlash("Saved to standings");
 }
@@ -674,7 +686,7 @@ export function commitImport(backup: ParsedBackup, choices: ImportChoices): bool
 export function eraseAll() {
   state = fresh(state.settings.hostName);
   state = { ...state, settings: { hostName: state.settings.hostName } };
-  extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", historyId: null };
+  extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", standingsKind: "real", historyId: null };
   publish(true);
   showFlash("Everything on this phone was erased");
 }
@@ -766,6 +778,7 @@ function newGame(hostName: string): Game {
     rebuys: [],
     paid: {},
     countingId: null,
+    realMoney: true,
   };
 }
 
@@ -794,6 +807,10 @@ function load(): DB {
     const dropKey = stored.apiKey != null || stored.photoProxyUrl != null || stored.visionModel != null;
     data.settings = { hostName: stored.hostName || "Hugo" };
     data.game = migrateRebuys(data.game as Game);
+    if (data.game.realMoney !== false) data.game.realMoney = true;
+    if (Array.isArray(data.history)) {
+      data.history = data.history.map((game) => ({ ...game, realMoney: game.realMoney !== false }));
+    }
     const db = data as DB;
     db.rosterFamilies = Array.isArray(db.rosterFamilies) ? db.rosterFamilies.filter(isRosterFamily) : [];
     if (dropKey) {

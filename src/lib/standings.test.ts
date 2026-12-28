@@ -37,4 +37,25 @@ describe("standings", () => {
     expect(all.find((r) => r.name === "Hugo")?.games).toBe(2);
     expect(all.find((r) => r.name === "Hugo")?.netCents).toBe(2000);
   });
+
+  it("keeps play-money nights out of the real-money totals", () => {
+    const now = new Date(2026, 11, 13, 21, 30, 0);
+    const savedAt = new Date(2026, 11, 13, 20, 0, 0).toISOString();
+    const night = (id: string, realMoney: boolean | undefined, hugoNet: number): SavedGame => ({
+      id,
+      savedAt,
+      buyInCents: 2000,
+      sbCents: 10,
+      bbCents: 25,
+      realMoney,
+      players: [
+        { id: "h", name: "Hugo", color: "#3b82f6", paidCash: false, buyInCents: 2000, finalCents: 2000 + hugoNet },
+        { id: "m", name: "Mom", color: "#e0539a", paidCash: false, buyInCents: 2000, finalCents: 2000 - hugoNet },
+      ],
+    });
+    const games = [night("cash", undefined, 500), night("fun", false, 1500)];
+    expect(standings(games, "tonight", now, "real").find((row) => row.name === "Hugo")?.netCents).toBe(500);
+    expect(standings(games, "tonight", now, "play").find((row) => row.name === "Hugo")?.netCents).toBe(1500);
+    expect(standings(games, "all", now, "real").find((row) => row.name === "Hugo")?.games).toBe(1);
+  });
 });

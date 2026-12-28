@@ -1,18 +1,20 @@
 import { useState } from "react";
 import { seatsFromSaved } from "../lib/game";
-import { buyInBigBlinds, formatMoney, formatSigned, smallBlindOfBigBlind } from "../lib/money";
-import { familySubtitle, settleWithFamilies, settlementShareLines } from "../lib/settle";
+import { buyInBigBlinds, formatMoney, formatSignedStake, formatStake, isRealMoney, smallBlindOfBigBlind } from "../lib/money";
+import { familySubtitle, settleWithFamilies, settlementForShare } from "../lib/settle";
 import { averageCents, formatWhen, standings } from "../lib/standings";
 import { Leaderboard } from "./Leaderboard";
-import { closeHistory, deleteHistory, openHistory, openSettings, setStandingsTab, useApp } from "../store";
+import { closeHistory, deleteHistory, openHistory, openSettings, setStandingsKind, setStandingsTab, useApp } from "../store";
 import type { SavedGame } from "../types";
 import { Avatar, IconGear, Nav, Sheet } from "../ui";
 
 export function StandingsScreen() {
   const app = useApp();
-  const rows = standings(app.history, app.standingsTab);
+  const realMoney = app.standingsKind !== "play";
+  const rows = standings(app.history, app.standingsTab, new Date(), app.standingsKind);
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.netCents)));
   const sum = rows.reduce((s, r) => s + r.netCents, 0);
+  const past = app.history.filter((game) => (realMoney ? isRealMoney(game) : !isRealMoney(game)));
 
   return (
     <>
@@ -24,7 +26,15 @@ export function StandingsScreen() {
           </button>
         }
       />
-      <div className="seg" style={{ margin: "10px 0 12px" }}>
+      <div className="seg" style={{ margin: "10px 0 8px" }} role="group" aria-label="Money kind">
+        <button type="button" className={realMoney ? "on" : ""} onClick={() => setStandingsKind("real")}>
+          Real money
+        </button>
+        <button type="button" className={!realMoney ? "on" : ""} onClick={() => setStandingsKind("play")}>
+          Play money
+        </button>
+      </div>
+      <div className="seg" style={{ margin: "0 0 12px" }}>
         <button type="button" className={app.standingsTab === "tonight" ? "on" : ""} onClick={() => setStandingsTab("tonight")}>
           Tonight
         </button>
@@ -51,7 +61,7 @@ export function StandingsScreen() {
                   <div className="t2">
                     {app.standingsTab === "all"
                       ? `${r.games} game${r.games === 1 ? "" : "s"} played`
-                      : `In ${formatMoney(r.buyInCents)} · Out ${formatMoney(r.finalCents)}${r.games > 1 ? ` · ${r.games} games` : ""}`}
+                      : `In ${formatStake(r.buyInCents, realMoney)} · Out ${formatStake(r.finalCents, realMoney)}${r.games > 1 ? ` · ${r.games} games` : ""}`}
                   </div>
                   <div className="bar">
                     <div
@@ -64,11 +74,11 @@ export function StandingsScreen() {
                 </div>
                 <div style={{ textAlign: "right", minWidth: 78 }}>
                   <div className={r.netCents >= 0 ? "money pos" : "money neg"} style={{ fontSize: 21, fontWeight: 800 }}>
-                    {formatSigned(r.netCents)}
+                    {formatSignedStake(r.netCents, realMoney)}
                   </div>
                   {app.standingsTab === "all" && (
                     <div className="t2" style={{ fontSize: 11.5 }}>
-                      {formatSigned(averageCents(r.netCents, r.games))} / game
+                      {formatSignedStake(averageCents(r.netCents, r.games), realMoney)} / game
                     </div>
                   )}
                 </div>
@@ -76,16 +86,16 @@ export function StandingsScreen() {
             ))}
           </div>
           <div className="sumline">
-            Wins and losses add up to <b>{formatMoney(sum)}</b>
+            Wins and losses add up to <b>{formatStake(sum, realMoney)}</b>
           </div>
         </>
       )}
 
-      {app.standingsTab === "all" && app.history.length > 0 && (
+      {app.standingsTab === "all" && past.length > 0 && (
         <>
           <div className="sec">Past games</div>
           <div className="card">
-            {app.history.map((g) => {
+            {past.map((g) => {
               const pot = g.players.reduce((s, p) => s + p.buyInCents, 0);
               const top = [...g.players].sort((a, b) => b.finalCents - b.buyInCents - (a.finalCents - a.buyInCents))[0];
               const net = top ? top.finalCents - top.buyInCents : 0;
@@ -94,11 +104,11 @@ export function StandingsScreen() {
                   <div className="grow">
                     <div className="t1">{formatWhen(g.savedAt)}</div>
                     <div className="t2">
-                      {g.players.length} players · {formatMoney(pot)} in play
+                      {g.players.length} players · {formatStake(pot, isRealMoney(g))} in play{isRealMoney(g) ? "" : " · Play money"}
                     </div>
                   </div>
                   <div className={net >= 0 ? "money pos" : "money neg"} style={{ fontWeight: 800 }}>
-                    {top ? `${top.name.split(" ")[0]} ${formatSigned(net)}` : ""}
+                    {top ? `${top.name.split(" ")[0]} ${formatSignedStake(net, isRealMoney(g))}` : ""}
                   </div>
                 </button>
               );
@@ -154,12 +164,14 @@ export function HistoryScreen({ id }: { id: string }) {
 }
 
 function GameSummary({ game }: { game: SavedGame }) {
+  const realMoney = isRealMoney(game);
   const result = settleWithFamilies(seatsFromSaved(game), game.families ?? []);
   return (
     <>
+      {!realMoney && <div className="play-badge" style={{ marginTop: 12 }}>Play money</div>}
       {(buyInBigBlinds(game.buyInCents, game.bbCents) || smallBlindOfBigBlind(game.sbCents, game.bbCents)) && (
         <p className="bb-note" style={{ marginTop: 12 }}>
-          {formatMoney(game.buyInCents)} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
+          {formatStake(game.buyInCents, realMoney)} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
           <br />
           {smallBlindOfBigBlind(game.sbCents, game.bbCents)}
         </p>
@@ -179,10 +191,12 @@ function GameSummary({ game }: { game: SavedGame }) {
             joinedLate: p.joinedLate,
             cashedOutAt: p.cashedOutAt,
           }))}
-          settlement={settlementShareLines(result)}
+          settlement={settlementForShare(realMoney, result)}
+          playMoney={!realMoney}
         />
       </div>
-      <div className="sec">Settlement</div>
+      {realMoney && <div className="sec">Settlement</div>}
+      {realMoney && (
       <div className="card">
         {result.groups
           .filter((group) => group.even)
@@ -219,6 +233,7 @@ function GameSummary({ game }: { game: SavedGame }) {
           </div>
         )}
       </div>
+      )}
     </>
   );
 }
