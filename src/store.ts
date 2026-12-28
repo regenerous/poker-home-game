@@ -4,6 +4,7 @@ import { applyImport, describeBackup, type ImportChoices, type ParsedBackup } fr
 import { activeChips, chipsRemaining, dollarsForTotalMode, handoffFits, handoffValue, isCashedOut, savedPlayers, stackInputKey } from "./lib/game";
 import { removeFamily, upsertFamily } from "./lib/families";
 import { forgetRegular } from "./lib/roster";
+import { setSavedGameMoney } from "./lib/standings";
 import { capitalizeName } from "./lib/names";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
 import { valueCents } from "./lib/chips";
@@ -105,6 +106,10 @@ export function setStandingsKind(standingsKind: StandingsKind) {
 
 export function setRealMoney(realMoney: boolean) {
   patchGame({ ...state.game, realMoney });
+}
+
+export function setHistoryRealMoney(id: string, realMoney: boolean) {
+  patch({ ...state, history: setSavedGameMoney(state.history, id, realMoney) });
 }
 
 export function openSettings() {

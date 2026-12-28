@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averageCents, standings } from "./standings";
+import { averageCents, setSavedGameMoney, standings } from "./standings";
 import type { SavedGame } from "../types";
 
 describe("standings", () => {
@@ -57,5 +57,31 @@ describe("standings", () => {
     expect(standings(games, "tonight", now, "real").find((row) => row.name === "Hugo")?.netCents).toBe(500);
     expect(standings(games, "tonight", now, "play").find((row) => row.name === "Hugo")?.netCents).toBe(1500);
     expect(standings(games, "all", now, "real").find((row) => row.name === "Hugo")?.games).toBe(1);
+  });
+
+  it("re-buckets a finished game when its money mode changes", () => {
+    const now = new Date(2026, 11, 13, 21, 30, 0);
+    const savedAt = new Date(2026, 11, 13, 20, 0, 0).toISOString();
+    const games: SavedGame[] = [
+      {
+        id: "night",
+        savedAt,
+        buyInCents: 2000,
+        sbCents: 10,
+        bbCents: 25,
+        realMoney: true,
+        players: [
+          { id: "h", name: "Hugo", color: "#3b82f6", paidCash: false, buyInCents: 2000, finalCents: 2500 },
+          { id: "m", name: "Mom", color: "#e0539a", paidCash: false, buyInCents: 2000, finalCents: 1500 },
+        ],
+      },
+    ];
+    const switched = setSavedGameMoney(games, "night", false);
+    expect(switched[0]?.realMoney).toBe(false);
+    expect(standings(switched, "tonight", now, "real")).toEqual([]);
+    expect(standings(switched, "tonight", now, "play").find((row) => row.name === "Hugo")?.netCents).toBe(500);
+    const back = setSavedGameMoney(switched, "night", true);
+    expect(standings(back, "tonight", now, "real").find((row) => row.name === "Hugo")?.netCents).toBe(500);
+    expect(standings(back, "tonight", now, "play")).toEqual([]);
   });
 });

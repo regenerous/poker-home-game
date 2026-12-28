@@ -56,6 +56,11 @@ export function standings(
   return [...map.values()].sort((a, b) => b.netCents - a.netCents || a.name.localeCompare(b.name));
 }
 
+/** Move one finished game between real money and play money. */
+export function setSavedGameMoney(games: SavedGame[], id: string, realMoney: boolean): SavedGame[] {
+  return games.map((game) => (game.id === id ? { ...game, realMoney } : game));
+}
+
 export function formatWhen(iso: string, now = new Date()): string {
   const d = new Date(iso);
   const time = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });

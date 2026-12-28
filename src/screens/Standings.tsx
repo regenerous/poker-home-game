@@ -4,7 +4,7 @@ import { buyInBigBlinds, formatMoney, formatSignedStake, formatStake, isRealMone
 import { familySubtitle, settleWithFamilies, settlementForShare } from "../lib/settle";
 import { averageCents, formatWhen, standings } from "../lib/standings";
 import { Leaderboard } from "./Leaderboard";
-import { closeHistory, deleteHistory, openHistory, openSettings, setStandingsKind, setStandingsTab, useApp } from "../store";
+import { closeHistory, deleteHistory, openHistory, openSettings, setHistoryRealMoney, setStandingsKind, setStandingsTab, useApp } from "../store";
 import type { SavedGame } from "../types";
 import { Avatar, IconGear, Nav, Sheet } from "../ui";
 
@@ -136,6 +136,7 @@ export function HistoryScreen({ id }: { id: string }) {
         }
       />
       <GameSummary game={game} />
+      <MoneySwitch game={game} />
       <div className="dock">
         <button type="button" className="linkish danger" onClick={() => setConfirm(true)}>
           Delete this game
@@ -160,6 +161,47 @@ export function HistoryScreen({ id }: { id: string }) {
         </Sheet>
       )}
     </div>
+  );
+}
+
+function MoneySwitch({ game }: { game: SavedGame }) {
+  const realMoney = isRealMoney(game);
+  const [pending, setPending] = useState<boolean | null>(null);
+  return (
+    <>
+      <div className="seg" style={{ margin: "14px 0 8px" }} role="group" aria-label="Money kind">
+        <button type="button" className={realMoney ? "on" : ""} onClick={() => !realMoney && setPending(true)}>
+          Real money
+        </button>
+        <button type="button" className={!realMoney ? "on" : ""} onClick={() => realMoney && setPending(false)}>
+          Play money
+        </button>
+      </div>
+      {pending !== null && (
+        <Sheet title={pending ? "Switch to real money?" : "Switch to play money?"} onClose={() => setPending(null)}>
+          <p className="note">
+            {pending
+              ? "This game moves into Real money standings, and settlement is shown from the saved chips and buy-ins."
+              : "This game moves into Play money standings, and settlement is hidden."}
+          </p>
+          <div className="sheet-actions">
+            <button type="button" className="btn" onClick={() => setPending(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn sec2"
+              onClick={() => {
+                setHistoryRealMoney(game.id, pending);
+                setPending(null);
+              }}
+            >
+              Switch
+            </button>
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }
 

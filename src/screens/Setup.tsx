@@ -45,11 +45,11 @@ export function SetupScreen() {
           Real money
         </button>
         <button type="button" className={!isRealMoney(game) ? "on" : ""} onClick={() => setRealMoney(false)}>
-          Just for fun
+          Play money
         </button>
       </div>
       <p className="help" style={{ marginTop: -4 }}>
-        {isRealMoney(game) ? "Real money. Settle who pays whom at the end." : "Just for fun. No real money, and no settlement."}
+        {isRealMoney(game) ? "Real money. Settle who pays whom at the end." : "Play money. No real money, and no settlement."}
       </p>
       <div className="card">
         <div className="row" style={{ flexWrap: "wrap" }}>
