@@ -44,7 +44,7 @@ export function HistoryEdit({ game, onClose }: { game: SavedGame; onClose: () =>
   }
 
   return (
-    <div className="cover">
+    <div className="cover edit-cover">
       <Nav
         title="Edit game"
         right={
@@ -78,6 +78,9 @@ export function HistoryEdit({ game, onClose }: { game: SavedGame; onClose: () =>
             <Avatar name={player.name} color={player.color} />
             <input
               className="name-field grow"
+              type="text"
+              inputMode="text"
+              enterKeyHint="done"
               aria-label={`Name, ${player.name}`}
               value={player.name}
               spellCheck={false}
@@ -117,6 +120,8 @@ export function HistoryEdit({ game, onClose }: { game: SavedGame; onClose: () =>
             <input
               className="pot-amt"
               inputMode="numeric"
+              pattern="[0-9]*"
+              enterKeyHint="done"
               aria-label={`${player.name} buy-ins`}
               value={player.buyIns ?? 1}
               onChange={(event) => {
@@ -147,6 +152,9 @@ export function HistoryEdit({ game, onClose }: { game: SavedGame; onClose: () =>
       >
         <input
           className="add-field grow"
+          type="text"
+          inputMode="text"
+          enterKeyHint="done"
           placeholder="Add player name"
           aria-label="Add player name"
           value={name}

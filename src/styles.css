@@ -1176,8 +1176,29 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .pot-note { margin: 10px 4px 8px; color: var(--sub); font-size: 13px; line-height: 18px; }
 .history-edit { margin-top: 10px; padding: 4px 0; }
 .history-edit .row { min-height: 52px; }
-.history-edit .name-field { min-width: 0; }
-.history-edit .money-field { width: 108px; }
+.history-edit .name-field,
+.history-edit .money-field,
+.edit-cover .add-field {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #0f1915;
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.history-edit .name-field { font-size: 16px; font-weight: 650; }
+.history-edit .money-field {
+  width: 108px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 750;
+}
+.edit-cover .add-field { font-size: 16px; }
+.edit-cover {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}
+.edit-cover .dock { padding-bottom: 4px; }
 
 .dec-bet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dec-step { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
