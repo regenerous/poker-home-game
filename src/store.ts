@@ -4,6 +4,7 @@ import { applyImport, describeBackup, type ImportChoices, type ParsedBackup } fr
 import { activeChips, chipsRemaining, dollarsForTotalMode, handoffFits, handoffValue, isCashedOut, savedPlayers, stackInputKey } from "./lib/game";
 import { removeFamily, upsertFamily } from "./lib/families";
 import { forgetRegular } from "./lib/roster";
+import { applySavedGameEdit, replaceSavedGame } from "./lib/history-edit";
 import { setSavedGameMoney } from "./lib/standings";
 import { capitalizeName } from "./lib/names";
 import { buildStack, maxPerPlayer } from "./lib/stacks";
@@ -581,6 +582,12 @@ export function saveGame() {
   extra = { ...extra, tab: "standings", standingsTab: "tonight", standingsKind: saved.realMoney === false ? "play" : "real", historyId: null };
   publish(true);
   showFlash("Saved to standings");
+}
+
+export function updateHistoryGame(draft: SavedGame) {
+  const original = state.history.find((game) => game.id === draft.id);
+  if (!original) return;
+  patch({ ...state, history: replaceSavedGame(state.history, applySavedGameEdit(original, draft)) });
 }
 
 export function deleteHistory(id: string) {

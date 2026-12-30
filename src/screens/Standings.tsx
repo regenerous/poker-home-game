@@ -7,6 +7,7 @@ import { Leaderboard } from "./Leaderboard";
 import { closeHistory, deleteHistory, openHistory, openSettings, setHistoryRealMoney, setStandingsKind, setStandingsTab, useApp } from "../store";
 import type { SavedGame } from "../types";
 import { Avatar, IconGear, Nav, Sheet } from "../ui";
+import { HistoryEdit } from "./HistoryEdit";
 
 export function StandingsScreen() {
   const app = useApp();
@@ -124,7 +125,9 @@ export function HistoryScreen({ id }: { id: string }) {
   const app = useApp();
   const game = app.history.find((g) => g.id === id);
   const [confirm, setConfirm] = useState(false);
+  const [editing, setEditing] = useState(false);
   if (!game) return null;
+  if (editing) return <HistoryEdit game={game} onClose={() => setEditing(false)} />;
   return (
     <div className="cover">
       <Nav
@@ -135,6 +138,9 @@ export function HistoryScreen({ id }: { id: string }) {
           </button>
         }
       />
+      <button type="button" className="btn sec2" data-testid="edit-history" style={{ marginTop: 12 }} onClick={() => setEditing(true)}>
+        Edit game
+      </button>
       <GameSummary game={game} />
       <MoneySwitch game={game} />
       <div className="dock">

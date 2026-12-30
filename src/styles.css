@@ -1174,6 +1174,10 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 }
 .pot-seg.dead, .pot-seg.back { color: #fff; }
 .pot-note { margin: 10px 4px 8px; color: var(--sub); font-size: 13px; line-height: 18px; }
+.history-edit { margin-top: 10px; padding: 4px 0; }
+.history-edit .row { min-height: 52px; }
+.history-edit .name-field { min-width: 0; }
+.history-edit .money-field { width: 108px; }
 
 .dec-bet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .dec-step { display: flex; align-items: center; gap: 4px; margin-top: 6px; }
