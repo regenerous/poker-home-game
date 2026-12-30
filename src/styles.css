@@ -1179,7 +1179,14 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .standings-row { width: 100%; min-height: 76px; padding: 10px 14px; text-align: left; }
 .bankroll { padding: 0 10px 10px; }
 .bankroll svg { display: block; width: 100%; height: auto; }
-.bankroll-zero { stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; stroke-dasharray: 3 3; }
+.bankroll-zero { stroke: rgba(255, 255, 255, 0.34); stroke-width: 1; stroke-dasharray: 3 3; }
+.bankroll-grid { stroke: rgba(255, 255, 255, 0.1); stroke-width: 1; }
+.bankroll-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 13px; }
+.bankroll-table th, .bankroll-table td { padding: 5px 4px; text-align: right; }
+.bankroll-table th:first-child, .bankroll-table td:first-child { text-align: left; }
+.bankroll-table th { color: var(--sub); font-size: 11px; font-weight: 700; }
+.bankroll-table td.pos { color: var(--green); font-weight: 750; }
+.bankroll-table td.neg { color: var(--red); font-weight: 750; }
 .bankroll-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .bankroll-line.up, .bankroll-dot.up { stroke: #3ddc8a; fill: #3ddc8a; }
 .bankroll-line.down, .bankroll-dot.down { stroke: #ff6259; fill: #ff6259; }

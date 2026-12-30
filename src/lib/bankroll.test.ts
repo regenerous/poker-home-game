@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankrollSeries } from "./bankroll";
+import { bankrollSeries, bankrollTicks } from "./bankroll";
 import type { SavedGame } from "../types";
 
 const game = (id: string, savedAt: string, hugoFinal: number, realMoney: boolean | undefined = true): SavedGame => ({
@@ -42,6 +42,12 @@ describe("bankroll series", () => {
     const games = [game("night", "2026-12-21T22:00:00.000Z", 2500)];
     const edited = [{ ...games[0], players: games[0].players.map((player) => (player.id === "h" ? { ...player, finalCents: 1000 } : { ...player, finalCents: 3000 })) }];
     expect(bankrollSeries(edited, "Hugo", "all")[0]?.cumulativeCents).toBe(-1000);
+  });
+
+  it("uses round dollar ticks and keeps the zero line", () => {
+    expect(bankrollTicks(-200, 1600)).toEqual([-500, 0, 500, 1000, 1500, 2000]);
+    expect(bankrollTicks(0, 600)).toContain(0);
+    expect(bankrollTicks(-2000, -400).every((tick, index, ticks) => index === 0 || tick - ticks[index - 1] === ticks[1] - ticks[0])).toBe(true);
   });
 
   it("keeps a single game as one point", () => {
