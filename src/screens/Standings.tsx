@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { bankrollSeries } from "../lib/bankroll";
+import { BankrollChart } from "./BankrollChart";
 import { seatsFromSaved } from "../lib/game";
 import { buyInBigBlinds, formatMoney, formatSignedStake, formatStake, isRealMoney, smallBlindOfBigBlind } from "../lib/money";
 import { familySubtitle, settleWithFamilies, settlementForShare } from "../lib/settle";
@@ -16,6 +18,8 @@ export function StandingsScreen() {
   const max = Math.max(1, ...rows.map((r) => Math.abs(r.netCents)));
   const sum = rows.reduce((s, r) => s + r.netCents, 0);
   const past = app.history.filter((game) => (realMoney ? isRealMoney(game) : !isRealMoney(game)));
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const rowKeys = rows.map((row) => row.name.trim().toLowerCase());
 
   return (
     <>
@@ -52,39 +56,64 @@ export function StandingsScreen() {
         </div>
       ) : (
         <>
+          <div className="bankroll-actions">
+            <button type="button" className="linkish acc" data-testid="expand-all" onClick={() => setExpanded(rowKeys)}>
+              Expand all
+            </button>
+            <button type="button" className="linkish" data-testid="collapse-all" onClick={() => setExpanded([])}>
+              Collapse all
+            </button>
+          </div>
           <div className="card">
-            {rows.map((r, i) => (
-              <div className="row" key={r.name} style={{ minHeight: 76, padding: "10px 14px" }}>
-                <div className={i < 3 ? `rank m${i}` : "rank"}>{i + 1}</div>
-                <Avatar name={r.name} color={r.color} size={40} />
-                <div className="grow">
-                  <div className="t1">{r.name}</div>
-                  <div className="t2">
-                    {app.standingsTab === "all"
-                      ? `${r.games} game${r.games === 1 ? "" : "s"} played`
-                      : `In ${formatStake(r.buyInCents)} · Out ${formatStake(r.finalCents)}${r.games > 1 ? ` · ${r.games} games` : ""}`}
-                  </div>
-                  <div className="bar">
-                    <div
-                      style={{
-                        width: `${Math.max(6, Math.round((Math.abs(r.netCents) / max) * 100))}%`,
-                        background: r.netCents >= 0 ? "var(--green)" : "var(--red)",
-                      }}
-                    />
-                  </div>
-                </div>
-                <div style={{ textAlign: "right", minWidth: 78 }}>
-                  <div className={r.netCents >= 0 ? "money pos" : "money neg"} style={{ fontSize: 21, fontWeight: 800 }}>
-                    {formatSignedStake(r.netCents)}
-                  </div>
-                  {app.standingsTab === "all" && (
-                    <div className="t2" style={{ fontSize: 11.5 }}>
-                      {formatSignedStake(averageCents(r.netCents, r.games))} / game
+            {rows.map((r, i) => {
+              const key = r.name.trim().toLowerCase();
+              const open = expanded.includes(key);
+              return (
+                <div key={r.name}>
+                  <button
+                    type="button"
+                    className="row standings-row"
+                    aria-expanded={open}
+                    onClick={() => setExpanded((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]))}
+                  >
+                    <div className={i < 3 ? `rank m${i}` : "rank"}>{i + 1}</div>
+                    <Avatar name={r.name} color={r.color} size={40} />
+                    <div className="grow">
+                      <div className="t1">{r.name}</div>
+                      <div className="t2">
+                        {app.standingsTab === "all"
+                          ? `${r.games} game${r.games === 1 ? "" : "s"} played`
+                          : `In ${formatStake(r.buyInCents)} · Out ${formatStake(r.finalCents)}${r.games > 1 ? ` · ${r.games} games` : ""}`}
+                      </div>
+                      <div className="bar">
+                        <div
+                          style={{
+                            width: `${Math.max(6, Math.round((Math.abs(r.netCents) / max) * 100))}%`,
+                            background: r.netCents >= 0 ? "var(--green)" : "var(--red)",
+                          }}
+                        />
+                      </div>
                     </div>
+                    <div style={{ textAlign: "right", minWidth: 78 }}>
+                      <div className={r.netCents >= 0 ? "money pos" : "money neg"} style={{ fontSize: 21, fontWeight: 800 }}>
+                        {formatSignedStake(r.netCents)}
+                      </div>
+                      {app.standingsTab === "all" && (
+                        <div className="t2" style={{ fontSize: 11.5 }}>
+                          {formatSignedStake(averageCents(r.netCents, r.games))} / game
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                  {open && (
+                    <BankrollChart
+                      name={r.name}
+                      points={bankrollSeries(app.history, r.name, app.standingsTab, new Date(), app.standingsKind)}
+                    />
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <div className="sumline">
             Wins and losses add up to <b>{formatStake(sum)}</b>

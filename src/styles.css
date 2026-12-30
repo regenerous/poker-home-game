@@ -1174,6 +1174,18 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 }
 .pot-seg.dead, .pot-seg.back { color: #fff; }
 .pot-note { margin: 10px 4px 8px; color: var(--sub); font-size: 13px; line-height: 18px; }
+.bankroll-actions { display: flex; justify-content: flex-end; gap: 16px; margin: 0 4px 8px; }
+.bankroll-actions .linkish { min-height: 44px; }
+.standings-row { width: 100%; min-height: 76px; padding: 10px 14px; text-align: left; }
+.bankroll { padding: 0 10px 10px; }
+.bankroll svg { display: block; width: 100%; height: auto; }
+.bankroll-zero { stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; stroke-dasharray: 3 3; }
+.bankroll-line { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.bankroll-line.up, .bankroll-dot.up { stroke: #3ddc8a; fill: #3ddc8a; }
+.bankroll-line.down, .bankroll-dot.down { stroke: #ff6259; fill: #ff6259; }
+.bankroll-line.up, .bankroll-line.down { fill: none; }
+.bankroll-label { fill: #8ea59b; font-size: 10px; }
+.bankroll-note { margin: 2px 4px 0; color: var(--sub); font-size: 12px; }
 .history-edit { margin-top: 10px; padding: 4px 0; }
 .history-edit .row { min-height: 52px; }
 .history-edit .name-field,

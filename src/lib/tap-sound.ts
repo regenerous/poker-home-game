@@ -19,24 +19,43 @@ export function unlockTapSound() {
   if (ctx?.state === "suspended") void ctx.resume();
 }
 
-/** Short click. Does not wait, so the button action is not delayed. */
+/** Short mechanical key clack. Does not wait, so the button action is not delayed. */
 export function playTapSound() {
   const ctx = audio();
   if (!ctx) return;
   if (ctx.state === "suspended") void ctx.resume();
   const now = ctx.currentTime;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.setValueAtTime(1800, now);
-  osc.frequency.exponentialRampToValueAtTime(420, now + 0.03);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.08, now + 0.004);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(now);
-  osc.stop(now + 0.05);
+
+  const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.04), ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  const snap = ctx.createBufferSource();
+  snap.buffer = noise;
+  const snapFilter = ctx.createBiquadFilter();
+  snapFilter.type = "bandpass";
+  snapFilter.frequency.value = 2400;
+  snapFilter.Q.value = 1.1;
+  const snapGain = ctx.createGain();
+  snapGain.gain.setValueAtTime(0.22, now);
+  snapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+  snap.connect(snapFilter);
+  snapFilter.connect(snapGain);
+  snapGain.connect(ctx.destination);
+  snap.start(now);
+  snap.stop(now + 0.04);
+
+  const body = ctx.createOscillator();
+  const bodyGain = ctx.createGain();
+  body.type = "triangle";
+  body.frequency.setValueAtTime(190, now);
+  body.frequency.exponentialRampToValueAtTime(90, now + 0.04);
+  bodyGain.gain.setValueAtTime(0.0001, now);
+  bodyGain.gain.exponentialRampToValueAtTime(0.07, now + 0.003);
+  bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+  body.connect(bodyGain);
+  bodyGain.connect(ctx.destination);
+  body.start(now);
+  body.stop(now + 0.055);
 }
 
 function tapTarget(target: EventTarget | null): boolean {
