@@ -126,6 +126,8 @@ export type Rebuy = {
 
 export type Settings = {
   hostName: string;
+  /** Missing means tap sounds are on. */
+  tapSounds?: boolean;
 };
 
 export type DB = {

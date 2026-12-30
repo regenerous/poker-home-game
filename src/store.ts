@@ -137,6 +137,14 @@ export function setHostName(hostName: string) {
   patch({ ...state, settings: { ...state.settings, hostName: hostName.slice(0, 24) } });
 }
 
+export function setTapSounds(tapSounds: boolean) {
+  patch({ ...state, settings: { ...state.settings, tapSounds } });
+}
+
+export function tapSoundsEnabled() {
+  return state.settings.tapSounds !== false;
+}
+
 export function setBuyIn(cents: number) {
   patchGame({ ...state.game, buyInCents: clamp(cents, 100, 200_000) });
 }
@@ -697,7 +705,7 @@ export function commitImport(backup: ParsedBackup, choices: ImportChoices): bool
 
 export function eraseAll() {
   state = fresh(state.settings.hostName);
-  state = { ...state, settings: { hostName: state.settings.hostName } };
+  state = { ...state, settings: { hostName: state.settings.hostName, tapSounds: true } };
   extra = { flash: null, settingsOpen: true, tab: "game", standingsTab: "tonight", standingsKind: "real", historyId: null };
   publish(true);
   showFlash("Everything on this phone was erased");
@@ -799,7 +807,7 @@ function fresh(hostName = "Hugo"): DB {
   const game = newGame(hostName);
   return {
     version: 1,
-    settings: { hostName },
+    settings: { hostName, tapSounds: true },
     roster: game.players.map((p) => ({ id: uid(), name: p.name, color: p.color, paidCash: p.paidCash })),
     rosterFamilies: [],
     sets: [set],
@@ -817,7 +825,7 @@ function load(): DB {
     if (data.version !== 1 || !Array.isArray(data.sets) || !data.game || !data.settings) return fresh();
     const stored = data.settings as Settings & { apiKey?: string; photoProxyUrl?: string; visionModel?: string };
     const dropKey = stored.apiKey != null || stored.photoProxyUrl != null || stored.visionModel != null;
-    data.settings = { hostName: stored.hostName || "Hugo" };
+    data.settings = { hostName: stored.hostName || "Hugo", tapSounds: stored.tapSounds !== false };
     data.game = migrateRebuys(data.game as Game);
     if (data.game.realMoney !== false) data.game.realMoney = true;
     if (Array.isArray(data.history)) {

@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
 import { categoriesOf, defaultChoices, type ImportChoices, type ImportMode, type ParsedBackup } from "../lib/backup";
 import { APP_VERSION, toggleDebug } from "../debug";
-import { closeSettings, commitImport, deleteRegular, eraseAll, exportBackup, readBackup, setHostName, showFlash, useApp } from "../store";
-import { Check, ConfirmReset, Nav, PlainInput, Sheet } from "../ui";
+import { closeSettings, commitImport, deleteRegular, eraseAll, exportBackup, readBackup, setHostName, setTapSounds, showFlash, useApp } from "../store";
+import { Check, ConfirmReset, Nav, PlainInput, Sheet, Toggle } from "../ui";
+import { tapSoundsOn } from "../lib/tap-sound";
 import { RosterFamilies } from "./Families";
 
 export function SettingsScreen() {
@@ -39,6 +40,17 @@ export function SettingsScreen() {
         <PlainInput className="plain-field" aria-label="Your name" value={app.settings.hostName} onChange={(e) => setHostName(e.target.value)} />
       </label>
       <p className="help">The player with this name gets the Host badge. You are always the bank, even if you don't play.</p>
+
+      <div className="sec">Sound</div>
+      <div className="card">
+        <div className="row" style={{ minHeight: 52 }}>
+          <div className="grow">
+            <div className="t1">Tap sounds</div>
+            <div className="t2">A short click when you press a button.</div>
+          </div>
+          <Toggle on={tapSoundsOn(app.settings.tapSounds)} label="Tap sounds" onChange={setTapSounds} />
+        </div>
+      </div>
 
       <div className="sec">Regulars</div>
       <RegularsList />

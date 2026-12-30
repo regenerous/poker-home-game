@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { removeFamily, upsertFamily } from "./families";
+import familiesSheet from "../screens/Families.tsx?raw";
 import { settlementShareLines, type Settlement } from "./settle";
 import { shareBoardHeight } from "./share-board";
 
@@ -16,6 +17,12 @@ describe("saved families", () => {
       memberNames: ["Mom", "Dad", "Ann"],
     });
     expect(next.find((family) => family.id === "lee")).toBeUndefined();
+  });
+
+  it("closes the family editor after Save", () => {
+    const commit = familiesSheet.slice(familiesSheet.indexOf("function commit"), familiesSheet.indexOf("if (!open)"));
+    expect(commit).toContain("onChange(");
+    expect(commit).toContain("onClose()");
   });
 
   it("deletes a family and refuses one with a single player", () => {

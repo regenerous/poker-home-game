@@ -93,6 +93,7 @@ function FamilyEditor({
       return;
     }
     onChange(families.map((item) => (item.id === family.id ? { ...item, name: trimmed, memberIds: nextIds } : item)));
+    onClose();
   }
 
   if (!open) {
@@ -120,7 +121,7 @@ function FamilyEditor({
         onToggle={(id) => setIds(ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id])}
       />
       <div className="sheet-actions">
-        <button type="button" className="btn" onClick={() => commit(ids, name)}>
+        <button type="button" className="btn" data-testid="family-save" onClick={() => commit(ids, name)}>
           Save
         </button>
         <button type="button" className="linkish danger" onClick={() => onChange(families.filter((item) => item.id !== family.id))}>

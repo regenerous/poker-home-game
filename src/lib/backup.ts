@@ -171,7 +171,7 @@ export function applyImport(current: DB, backup: ParsedBackup, choices: ImportCh
 
   if (choices.settings.on && backup.hostName) {
     if (choices.settings.mode === "replace" || !current.settings.hostName.trim()) {
-      next = { ...next, settings: { hostName: backup.hostName } };
+      next = { ...next, settings: { ...current.settings, hostName: backup.hostName } };
       notes.push("Settings replaced");
     } else {
       notes.push("Settings kept");
