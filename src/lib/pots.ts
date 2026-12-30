@@ -41,19 +41,25 @@ type Layer = {
 };
 
 /** Split a hand into main and side pots and award each pot. Does not touch any ledger. */
-export function settlePots(players: PotEntrant[], ranks: string[][], buttonId: string | null): PotSplit {
+export function settlePots(
+  players: PotEntrant[],
+  ranks: string[][],
+  buttonId: string | null,
+  startingPot = 0,
+): PotSplit {
   const entrants = players.map((player) => ({
     ...player,
     putIn: Math.max(0, Math.trunc(player.putIn)),
   }));
-  const total = entrants.reduce((sum, player) => sum + player.putIn, 0);
+  const dead = Math.max(0, Math.trunc(startingPot));
+  const total = entrants.reduce((sum, player) => sum + player.putIn, 0) + dead;
   const returned = uncalledReturns(entrants);
   const effective = entrants.map((player) => {
     const back = returned.find((row) => row.playerId === player.id)?.amount ?? 0;
     return { ...player, putIn: player.putIn - back };
   });
 
-  const layers = buildLayers(effective);
+  const layers = withStartingPot(buildLayers(effective), effective, dead);
   const merged = mergeLayers(layers);
   const pots = merged.map((layer, index) => awardPot(layer, index, effective, ranks, buttonId, entrants));
   const oddChip = pots.some((pot) => pot.winnerIds.length > 1 && pot.amount % pot.winnerIds.length !== 0)
@@ -83,6 +89,25 @@ export function formatPot(amount: number): string {
   return Math.trunc(amount).toLocaleString("en-US");
 }
 
+export const POT_STREETS = ["Preflop", "Flop", "Turn", "River"] as const;
+
+/** A player's pot contribution is the sum of the streets entered for them. */
+export function chipsFromStreets(streets: readonly number[]): number {
+  return streets.reduce((sum, amount) => sum + Math.max(0, Math.trunc(amount)), 0);
+}
+
+/** Sum only the starting street and the streets after it. */
+export function chipsFromStreet(streets: readonly number[], startStreet: number): number {
+  const start = Math.max(0, Math.min(POT_STREETS.length - 1, Math.trunc(startStreet)));
+  return chipsFromStreets(streets.slice(start));
+}
+
+/** Drop bets on streets before the all-in street so a hidden amount cannot count. */
+export function clearStreetsBefore(streets: readonly string[], startStreet: number): string[] {
+  const start = Math.max(0, Math.min(POT_STREETS.length - 1, Math.trunc(startStreet)));
+  return streets.map((amount, index) => (index < start ? "" : amount));
+}
+
 function uncalledReturns(players: PotEntrant[]): { playerId: string; amount: number }[] {
   const funded = players.filter((player) => player.putIn > 0).sort((a, b) => b.putIn - a.putIn);
   if (funded.length === 0) return [];
@@ -90,6 +115,13 @@ function uncalledReturns(players: PotEntrant[]): { playerId: string; amount: num
   const matched = funded.length === 1 ? 0 : funded[1].putIn;
   if (funded.filter((player) => player.putIn === top).length !== 1 || top <= matched) return [];
   return [{ playerId: funded[0].id, amount: top - matched }];
+}
+
+/** Dead chips already in the pot. Every player still in the hand can win them. */
+function withStartingPot(layers: Layer[], players: PotEntrant[], startingPot: number): Layer[] {
+  if (startingPot <= 0) return layers;
+  const eligibleIds = players.filter((player) => !player.folded).map((player) => player.id);
+  return [{ amount: startingPot, eligibleIds }, ...layers];
 }
 
 function buildLayers(players: PotEntrant[]): Layer[] {
@@ -173,7 +205,11 @@ function sameIds(a: string[], b: string[]): boolean {
 }
 
 /** Chips of one player that landed in each pot, after any uncalled return. */
-export function contributionLayers(players: PotEntrant[], playerId: string): { potIndex: number; amount: number }[] {
+export function contributionLayers(
+  players: PotEntrant[],
+  playerId: string,
+  startingPot = 0,
+): { potIndex: number; amount: number }[] {
   const entrants = players.map((player) => ({ ...player, putIn: Math.max(0, Math.trunc(player.putIn)) }));
   const backs = uncalledReturns(entrants);
   const effective = entrants.map((player) => ({
@@ -199,5 +235,16 @@ export function contributionLayers(players: PotEntrant[], playerId: string): { p
   });
   const returned = backs.find((row) => row.playerId === playerId)?.amount ?? 0;
   if (returned > 0) segments.push({ potIndex: -1, amount: returned });
-  return segments;
+  const shift = startingPotShiftsSides(effective, startingPot) ? 1 : 0;
+  if (shift === 0) return segments;
+  return segments.map((segment) => (segment.potIndex < 0 ? segment : { ...segment, potIndex: segment.potIndex + shift }));
+}
+
+/** True when the starting pot is its own main pot, so later pots move down one. */
+export function startingPotShiftsSides(players: PotEntrant[], startingPot: number): boolean {
+  const dead = Math.max(0, Math.trunc(startingPot));
+  if (dead <= 0) return false;
+  const liveIds = players.filter((player) => !player.folded).map((player) => player.id);
+  const merged = mergeLayers(buildLayers(players));
+  return merged.length === 0 || !sameIds(merged[0].eligibleIds, liveIds);
 }

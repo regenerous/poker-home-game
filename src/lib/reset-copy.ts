@@ -2,7 +2,7 @@
 export const RESET_COPY = {
   pots: {
     title: "Reset this hand?",
-    body: "This clears the players, chip amounts, folds, and the pot split on this screen. Game chip counts stay as they are.",
+    body: "This clears the players, street bets, the amount already in the pot, folds, and the pot split on this screen. Game chip counts stay as they are.",
     confirmLabel: "Reset hand",
   },
   decisions: {

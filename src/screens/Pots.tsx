@@ -1,12 +1,17 @@
 import { useMemo, useState } from "react";
-import { contributionLayers, formatPot, settlePots, type PotEntrant } from "../lib/pots";
+import { chipsFromStreet, clearStreetsBefore, contributionLayers, formatPot, POT_STREETS, settlePots, type PotEntrant } from "../lib/pots";
 import { useApp } from "../store";
 import { ConfirmReset, Nav } from "../ui";
 import { RESET_COPY } from "../lib/reset-copy";
 
+type Streets = [string, string, string, string];
+
 type Hand = {
   selected: string[];
-  putIn: Record<string, string>;
+  streets: Record<string, Streets>;
+  startStreet: number;
+  streetNote: string;
+  startingPot: string;
   folded: Record<string, boolean>;
   order: string[];
   tied: Record<string, boolean>;
@@ -18,13 +23,13 @@ const POT_COLORS = ["#3fd88b", "#f5b83d", "#5b8def", "#e879f9", "#fb923c"];
 let memory: Hand | null = null;
 
 function blank(): Hand {
-  return { selected: [], putIn: {}, folded: {}, order: [], tied: {}, buttonId: null };
+  return { selected: [], streets: {}, startStreet: 0, streetNote: "", startingPot: "", folded: {}, order: [], tied: {}, buttonId: null };
 }
 
 export function PotsScreen() {
   const app = useApp();
   const players = app.game.players;
-  const [hand, setHand] = useState<Hand>(() => memory ?? blank());
+  const [hand, setHand] = useState<Hand>(() => ({ ...blank(), ...(memory ?? {}) }));
   const [confirmReset, setConfirmReset] = useState(false);
 
   function save(next: Hand) {
@@ -36,19 +41,21 @@ export function PotsScreen() {
   const entrants: PotEntrant[] = selected.map((player) => ({
     id: player.id,
     name: player.name,
-    putIn: parseAmount(hand.putIn[player.id]),
+    putIn: playerPut(hand, player.id),
     folded: !!hand.folded[player.id],
   }));
   const live = entrants.filter((player) => !player.folded);
   const order = syncOrder(hand.order, live.map((player) => player.id));
   const ranks = rankGroups(order, hand.tied);
-  const funded = entrants.some((player) => player.putIn > 0);
+  const startStreet = Number.isInteger(hand.startStreet) ? hand.startStreet : 0;
+  const startingPot = parseAmount(hand.startingPot);
+  const funded = startingPot > 0 || entrants.some((player) => player.putIn > 0);
   const split = useMemo(
-    () => (funded && live.length > 0 ? settlePots(entrants, ranks, hand.buttonId) : null),
-    [funded, entrants, ranks, hand.buttonId, live.length],
+    () => (funded && live.length > 0 ? settlePots(entrants, ranks, hand.buttonId, startingPot) : null),
+    [funded, entrants, ranks, hand.buttonId, live.length, startingPot],
   );
-  const total = entrants.reduce((sum, player) => sum + player.putIn, 0);
-  const maxPut = Math.max(1, ...entrants.map((player) => player.putIn));
+  const total = entrants.reduce((sum, player) => sum + player.putIn, 0) + startingPot;
+  const maxPut = Math.max(1, startingPot, ...entrants.map((player) => player.putIn));
 
   function toggle(id: string) {
     const on = hand.selected.includes(id);
@@ -118,40 +125,90 @@ export function PotsScreen() {
       {selected.length > 0 && (
         <section className="pot-block">
           <div className="pot-head">
-            <span>2 · Chips each put in</span>
+            <span>2 · Chips each put in from here</span>
             <b>Total pot {formatPot(total)}</b>
           </div>
+          <div className="pot-head">
+            <span>All-ins start on</span>
+          </div>
+          <div className="seg pot-mode" role="group" aria-label="Street the all-ins start on">
+            {POT_STREETS.map((street, index) => (
+              <button
+                key={street}
+                type="button"
+                className={startStreet === index ? "on" : ""}
+                onClick={() => save(changeStartStreet(hand, index))}
+              >
+                {street}
+              </button>
+            ))}
+          </div>
+          {hand.streetNote && <p className="pot-help">{hand.streetNote}</p>}
+          <div className="card pot-start">
+            <label>
+              <span>Already in the pot</span>
+              <input
+                className="pot-amt"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                aria-label="Chips already in the pot"
+                data-testid="starting-pot"
+                value={hand.startingPot}
+                placeholder="0"
+                onChange={(event) => save({ ...hand, startingPot: event.target.value.replace(/[^\d]/g, ""), streetNote: "" })}
+              />
+            </label>
+            <p>Chips already in the middle before {POT_STREETS[startStreet]}. Don't enter those chips again below.</p>
+          </div>
+          <p className="pot-help">Enter each player's bets from {POT_STREETS[startStreet]} on. The total is the sum of those streets.</p>
           <div className="card pot-list">
             {selected.map((player) => {
               const folded = !!hand.folded[player.id];
+              const streets = hand.streets[player.id] ?? emptyStreets();
+              const visible = POT_STREETS.slice(startStreet);
               return (
-                <div key={player.id} className="pot-row">
-                  <i className="pot-av" style={{ background: player.color }}>
-                    {initial(player.name)}
-                  </i>
-                  <b>{player.name}</b>
-                  <input
-                    className="pot-amt"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    aria-label={`${player.name} chips put in`}
-                    value={hand.putIn[player.id] ?? ""}
-                    placeholder="0"
-                    onChange={(event) =>
-                      save({ ...hand, putIn: { ...hand.putIn, [player.id]: event.target.value.replace(/[^\d]/g, "") } })
-                    }
-                  />
-                  <div className="pot-inout" role="group" aria-label={`${player.name} in or folded`}>
-                    <button type="button" className={!folded ? "on" : ""} onClick={() => save({ ...hand, folded: { ...hand.folded, [player.id]: false } })}>
-                      In
-                    </button>
-                    <button
-                      type="button"
-                      className={folded ? "fold" : ""}
-                      onClick={() => save({ ...hand, folded: { ...hand.folded, [player.id]: true } })}
-                    >
-                      Folded
-                    </button>
+                <div key={player.id} className="pot-street">
+                  <div className="pot-row">
+                    <i className="pot-av" style={{ background: player.color }}>
+                      {initial(player.name)}
+                    </i>
+                    <b>{player.name}</b>
+                    <strong className="pot-sum">{formatPot(playerPut(hand, player.id))}</strong>
+                    <div className="pot-inout" role="group" aria-label={`${player.name} in or folded`}>
+                      <button type="button" className={!folded ? "on" : ""} onClick={() => save({ ...hand, folded: { ...hand.folded, [player.id]: false } })}>
+                        In
+                      </button>
+                      <button
+                        type="button"
+                        className={folded ? "fold" : ""}
+                        onClick={() => save({ ...hand, folded: { ...hand.folded, [player.id]: true } })}
+                      >
+                        Folded
+                      </button>
+                    </div>
+                  </div>
+                  <div className="pot-streets" style={{ gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))` }}>
+                    {visible.map((street, offset) => {
+                      const index = startStreet + offset;
+                      return (
+                        <label key={street}>
+                          <span>{street}</span>
+                          <input
+                            className="pot-amt"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            aria-label={`${player.name} ${street}`}
+                            value={streets[index]}
+                            placeholder="0"
+                            onChange={(event) => {
+                              const next = streets.slice() as Streets;
+                              next[index] = event.target.value.replace(/[^\d]/g, "");
+                              save({ ...hand, streets: { ...hand.streets, [player.id]: next }, streetNote: "" });
+                            }}
+                          />
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -357,10 +414,30 @@ export function PotsScreen() {
                 Folded
               </span>
             </div>
+            {startingPot > 0 && (
+              <div className="pot-bar-row">
+                <i className="pot-av" style={{ background: POT_COLORS[0] }}>
+                  P
+                </i>
+                <b>Already in</b>
+                <div className="pot-track">
+                  <div
+                    className="pot-seg"
+                    style={{
+                      width: `${(startingPot / maxPut) * 100}%`,
+                      background: POT_COLORS[0],
+                    }}
+                  >
+                    {startingPot >= maxPut * 0.12 ? formatPot(startingPot) : ""}
+                  </div>
+                </div>
+                <strong>{formatPot(startingPot)}</strong>
+              </div>
+            )}
             {selected.map((player) => {
-              const amount = parseAmount(hand.putIn[player.id]);
+              const amount = playerPut(hand, player.id);
               const folded = !!hand.folded[player.id];
-              const layers = contributionLayers(entrants, player.id);
+              const layers = contributionLayers(entrants, player.id, startingPot);
               return (
                 <div key={player.id} className="pot-bar-row">
                   <i className="pot-av" style={{ background: player.color }}>
@@ -410,6 +487,31 @@ export function PotsScreen() {
 function parseAmount(value: string | undefined): number {
   const n = Number(value ?? "");
   return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 0;
+}
+
+function emptyStreets(): Streets {
+  return ["", "", "", ""];
+}
+
+function playerPut(hand: Hand, id: string): number {
+  return chipsFromStreet((hand.streets[id] ?? emptyStreets()).map(parseAmount), hand.startStreet ?? 0);
+}
+
+function changeStartStreet(hand: Hand, startStreet: number): Hand {
+  const streets: Record<string, Streets> = {};
+  let cleared = false;
+  for (const [id, row] of Object.entries(hand.streets)) {
+    const next = clearStreetsBefore(row, startStreet) as Streets;
+    if (next.some((amount, index) => amount !== row[index])) cleared = true;
+    streets[id] = next;
+  }
+  const street = POT_STREETS[startStreet] ?? "Preflop";
+  return {
+    ...hand,
+    startStreet,
+    streets,
+    streetNote: cleared ? `Bets before ${street} were cleared so they aren't counted twice. Put those chips in Already in the pot if they belong there.` : "",
+  };
 }
 
 function initial(name: string): string {

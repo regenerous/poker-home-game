@@ -1106,6 +1106,21 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
   background: #0f1915; border: 1px solid var(--line); color: var(--ink);
   font-size: 16px; font-weight: 750;
 }
+.pot-start { padding: 10px 12px 12px; margin-bottom: 8px; }
+.pot-start label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+.pot-start span { font-size: 16px; font-weight: 650; }
+.pot-start p, .pot-help { margin: 6px 2px 0; color: var(--sub); font-size: 13px; line-height: 18px; }
+.pot-help { margin: 0 4px 8px; }
+.pot-mode { margin: 0 0 8px; }
+.pot-mode button { font-size: 13px; padding: 0 2px; }
+.pot-street { padding-bottom: 8px; }
+.pot-street + .pot-street, .pot-row + .pot-street, .pot-street + .pot-row { box-shadow: inset 0 1px 0 var(--line); }
+.pot-street .pot-row { box-shadow: none; }
+.pot-sum { min-width: 52px; text-align: right; font-size: 18px; }
+.pot-streets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 0 10px 4px; }
+.pot-streets label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pot-streets span { color: var(--sub); font-size: 11px; font-weight: 700; text-align: center; }
+.pot-streets .pot-amt { width: 100%; }
 .pot-inout { display: flex; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
 .pot-inout button { min-width: 52px; min-height: 44px; padding: 0 8px; color: var(--sub); font-size: 13px; font-weight: 700; }
 .pot-inout button.on { background: #2c3f36; color: #fff; }
@@ -1150,7 +1165,7 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 }
 .pot-legend i.back, .pot-seg.back { background: #8ea59b; }
 .pot-bar-row { display: flex; align-items: center; gap: 6px; min-height: 36px; }
-.pot-bar-row b { width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.pot-bar-row b { width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .pot-bar-row strong { width: 48px; text-align: right; font-size: 13px; }
 .pot-track { flex: 1; display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: #0f1915; min-width: 0; }
 .pot-seg {
