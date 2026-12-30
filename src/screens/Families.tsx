@@ -8,14 +8,18 @@ export function FamiliesSheet({
   families,
   saved,
   onClose,
+  onChange,
 }: {
-  players: GamePlayer[];
+  players: Pick<GamePlayer, "id" | "name">[];
   families: GameFamily[];
   saved: RosterFamily[];
   onClose: () => void;
+  /** When set, family edits stay in the caller instead of the live game and Settings. */
+  onChange?: (families: GameFamily[]) => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
-  const suggested = saved.length > 0;
+  const write = onChange ?? setFamilies;
+  const suggested = !onChange && saved.length > 0;
   const usingSaved = suggested && sameMembers(families, suggestFrom(saved, players));
 
   return (
@@ -37,6 +41,7 @@ export function FamiliesSheet({
           open={editing === family.id}
           onOpen={() => setEditing(family.id)}
           onClose={() => setEditing(null)}
+          onChange={write}
         />
       ))}
 
@@ -46,7 +51,7 @@ export function FamiliesSheet({
           families={families}
           onCancel={() => setEditing(null)}
           onSave={(family) => {
-            setFamilies([...families, family]);
+            write([...families, family]);
             setEditing(null);
           }}
         />
@@ -66,13 +71,15 @@ function FamilyEditor({
   open,
   onOpen,
   onClose,
+  onChange,
 }: {
   family: GameFamily;
-  players: GamePlayer[];
+  players: Pick<GamePlayer, "id" | "name">[];
   families: GameFamily[];
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
+  onChange: (families: GameFamily[]) => void;
 }) {
   const [name, setName] = useState(family.name);
   const [ids, setIds] = useState(family.memberIds);
@@ -81,11 +88,11 @@ function FamilyEditor({
   function commit(nextIds: string[], nextName: string) {
     const trimmed = nextName.trim() || family.name;
     if (nextIds.length < 2) {
-      setFamilies(families.filter((item) => item.id !== family.id));
+      onChange(families.filter((item) => item.id !== family.id));
       onClose();
       return;
     }
-    setFamilies(families.map((item) => (item.id === family.id ? { ...item, name: trimmed, memberIds: nextIds } : item)));
+    onChange(families.map((item) => (item.id === family.id ? { ...item, name: trimmed, memberIds: nextIds } : item)));
   }
 
   if (!open) {
@@ -116,7 +123,7 @@ function FamilyEditor({
         <button type="button" className="btn" onClick={() => commit(ids, name)}>
           Save
         </button>
-        <button type="button" className="linkish danger" onClick={() => setFamilies(families.filter((item) => item.id !== family.id))}>
+        <button type="button" className="linkish danger" onClick={() => onChange(families.filter((item) => item.id !== family.id))}>
           Dissolve family
         </button>
       </div>
@@ -130,7 +137,7 @@ function FamilyDraft({
   onSave,
   onCancel,
 }: {
-  players: GamePlayer[];
+  players: Pick<GamePlayer, "id" | "name">[];
   families: GameFamily[];
   onSave: (family: GameFamily) => void;
   onCancel: () => void;
@@ -185,7 +192,7 @@ function MemberChecks({
   ids,
   onToggle,
 }: {
-  players: GamePlayer[];
+  players: Pick<GamePlayer, "id" | "name">[];
   families: GameFamily[];
   familyId: string;
   ids: string[];
@@ -336,7 +343,7 @@ function RosterFamilyEditor({
   );
 }
 
-function suggestFrom(saved: RosterFamily[], players: GamePlayer[]): GameFamily[] {
+function suggestFrom(saved: RosterFamily[], players: Pick<GamePlayer, "id" | "name">[]): GameFamily[] {
   return saved.flatMap((family) => {
     const memberIds = players
       .filter((player) => family.memberNames.some((name) => name.toLowerCase() === player.name.toLowerCase()))

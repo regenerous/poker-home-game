@@ -48,8 +48,13 @@ export function replaceSavedGame(history: SavedGame[], next: SavedGame): SavedGa
   return history.map((game) => (game.id === next.id ? next : game));
 }
 
-function pruneFamilies(families: GameFamily[], ids: Set<string>): GameFamily[] {
-  return families
-    .map((family) => ({ ...family, memberIds: family.memberIds.filter((id) => ids.has(id)) }))
-    .filter((family) => family.memberIds.length >= 2);
+/** Keep players who are still in the game, and keep each player in at most one family. */
+export function pruneFamilies(families: GameFamily[], ids: Set<string>): GameFamily[] {
+  const used = new Set<string>();
+  return families.flatMap((family) => {
+    const memberIds = family.memberIds.filter((id) => ids.has(id) && !used.has(id));
+    for (const id of memberIds) used.add(id);
+    if (memberIds.length < 2) return [];
+    return [{ ...family, name: family.name.trim() || "Family", memberIds }];
+  });
 }

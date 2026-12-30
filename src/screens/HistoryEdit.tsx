@@ -6,10 +6,13 @@ import { capitalizeName } from "../lib/names";
 import { uid, updateHistoryGame } from "../store";
 import type { SavedGame } from "../types";
 import { Avatar, Check, MoneyField, Nav, Toggle } from "../ui";
+import { FamiliesSheet } from "./Families";
 
 export function HistoryEdit({ game, onClose }: { game: SavedGame; onClose: () => void }) {
   const [draft, setDraft] = useState<SavedGame>(() => structuredClone(game));
   const [name, setName] = useState("");
+  const [familiesOpen, setFamiliesOpen] = useState(false);
+  const families = draft.families ?? [];
   const realMoney = isRealMoney(game);
   const balance = savedGameBalance(draft);
   const error = savedGameEditError(draft);
@@ -91,7 +94,13 @@ export function HistoryEdit({ game, onClose }: { game: SavedGame; onClose: () =>
             <button
               type="button"
               className="linkish danger"
-              onClick={() => setDraft((current) => ({ ...current, players: current.players.filter((row) => row.id !== player.id) }))}
+              onClick={() =>
+                setDraft((current) => {
+                  const players = current.players.filter((row) => row.id !== player.id);
+                  const ids = new Set(players.map((row) => row.id));
+                  return { ...current, players, families: pruneDraftFamilies(current.families ?? [], ids) };
+                })
+              }
             >
               Remove
             </button>
@@ -168,6 +177,15 @@ export function HistoryEdit({ game, onClose }: { game: SavedGame; onClose: () =>
         </button>
       </form>
 
+      <button type="button" className="btn sec2" data-testid="edit-families" style={{ marginTop: 12 }} onClick={() => setFamiliesOpen(true)}>
+        {families.length ? `Families · ${families.length}` : "Group into families"}
+      </button>
+      {families.length > 0 && (
+        <p className="help" style={{ marginTop: 8 }}>
+          {families.map((family) => family.name).join(" · ")} settle as one payment each. This changes only this saved game.
+        </p>
+      )}
+
       {error && balance.balanced && <p className="help">{error}</p>}
 
       <div className="dock">
@@ -184,6 +202,21 @@ export function HistoryEdit({ game, onClose }: { game: SavedGame; onClose: () =>
           Save changes
         </button>
       </div>
+      {familiesOpen && (
+        <FamiliesSheet
+          players={draft.players}
+          families={families}
+          saved={[]}
+          onChange={(next) => setDraft((current) => ({ ...current, families: next }))}
+          onClose={() => setFamiliesOpen(false)}
+        />
+      )}
     </div>
   );
+}
+
+function pruneDraftFamilies(families: SavedGame["families"], ids: Set<string>) {
+  return (families ?? [])
+    .map((family) => ({ ...family, memberIds: family.memberIds.filter((id) => ids.has(id)) }))
+    .filter((family) => family.memberIds.length >= 2);
 }

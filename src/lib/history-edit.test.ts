@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { seatsFromSaved } from "./game";
 import { applySavedGameEdit, replaceSavedGame, savedGameBalance, savedGameEditError } from "./history-edit";
-import { settleWithFamilies } from "./settle";
+import { settleWithFamilies, settlementShareLines } from "./settle";
 import { standings } from "./standings";
 import type { SavedGame } from "../types";
 
@@ -99,5 +99,32 @@ describe("editing a saved game", () => {
     const history = replaceSavedGame([original], edited);
     expect(standings(history, "tonight", now, "play").find((row) => row.name === "Hugh")?.netCents).toBe(200);
     expect(standings(history, "tonight", now, "real")).toEqual([]);
+  });
+
+  it("settles and shares the families saved on that game only", () => {
+    const original = night({
+      families: [],
+      players: [
+        { id: "h", name: "Hugo", color: "#3b82f6", paidCash: false, buyInCents: 2000, finalCents: 1500, buyIns: 1 },
+        { id: "m", name: "Mom", color: "#e0539a", paidCash: false, buyInCents: 2000, finalCents: 3000, buyIns: 1 },
+        { id: "d", name: "Dad", color: "#f59e0b", paidCash: false, buyInCents: 2000, finalCents: 1500, buyIns: 1 },
+      ],
+    });
+    const other = night({ id: "other", families: [{ id: "keep", name: "Keep", memberIds: ["h", "s"] }] });
+    const edited = applySavedGameEdit(original, {
+      ...original,
+      families: [
+        { id: "smith", name: "Smith family", memberIds: ["m", "d"] },
+        { id: "dup", name: "Duplicate", memberIds: ["m", "h"] },
+      ],
+    });
+    expect(edited.families).toEqual([{ id: "smith", name: "Smith family", memberIds: ["m", "d"] }]);
+    const history = replaceSavedGame([original, other], edited);
+    expect(history.find((game) => game.id === "other")?.families).toEqual(other.families);
+    const settlement = settleWithFamilies(seatsFromSaved(edited), edited.families ?? []);
+    expect(settlement.payments.map((payment) => `${payment.fromName} pays ${payment.toName} ${payment.amountCents}`)).toEqual([
+      "Hugo pays Smith family 500",
+    ]);
+    expect(settlementShareLines(settlement).some((line) => line.text.includes("Smith family"))).toBe(true);
   });
 });
