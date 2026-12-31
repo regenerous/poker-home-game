@@ -4,9 +4,10 @@ import { BankrollChart } from "./BankrollChart";
 import { seatsFromSaved } from "../lib/game";
 import { buyInBigBlinds, formatMoney, formatSignedStake, formatStake, isRealMoney, smallBlindOfBigBlind } from "../lib/money";
 import { familySubtitle, settleWithFamilies, settlementForShare } from "../lib/settle";
-import { averageCents, formatWhen, standings } from "../lib/standings";
+import { averageCents, formatWhen, standings, type StandingRow } from "../lib/standings";
+import { paintStandings, STANDINGS_SHARE_SCALE, STANDINGS_SHARE_W, standingsShareHeight } from "../lib/share-standings";
 import { Leaderboard } from "./Leaderboard";
-import { closeHistory, deleteHistory, openHistory, openSettings, setHistoryRealMoney, setStandingsKind, setStandingsTab, useApp } from "../store";
+import { closeHistory, deleteHistory, openHistory, openSettings, setHistoryRealMoney, setStandingsKind, setStandingsTab, showFlash, useApp } from "../store";
 import type { SavedGame } from "../types";
 import { Avatar, IconGear, Nav, Sheet } from "../ui";
 import { HistoryEdit } from "./HistoryEdit";
@@ -53,10 +54,6 @@ export function StandingsScreen() {
         </button>
       </div>
 
-      <button type="button" className="btn sec2" data-testid="add-game" style={{ marginBottom: 12 }} onClick={() => setAdding(true)}>
-        Add game
-      </button>
-
       {rows.length === 0 ? (
         <div className="empty">
           {app.standingsTab === "tonight"
@@ -66,6 +63,9 @@ export function StandingsScreen() {
       ) : (
         <>
           <div className="bankroll-actions">
+            <button type="button" className="linkish acc" data-testid="share-standings" onClick={() => void shareStandings(rows, app.standingsKind, app.standingsTab)}>
+              Share
+            </button>
             <button type="button" className="linkish acc" data-testid="expand-all" onClick={() => setExpanded(rowKeys)}>
               Expand all
             </button>
@@ -132,9 +132,14 @@ export function StandingsScreen() {
         </>
       )}
 
-      {app.standingsTab === "all" && pastByDate.length > 0 && (
+      {app.standingsTab === "all" && (
         <>
-          <div className="sec">Past games</div>
+          <div className="sec past-head">
+            <button type="button" className="linkish acc past-add" data-testid="add-game" onClick={() => setAdding(true)}>
+              +Add Game
+            </button>
+            <span>Past games</span>
+          </div>
           <div className="card">
             {pastByDate.map((g) => {
               const pot = g.players.reduce((s, p) => s + p.buyInCents, 0);
@@ -156,11 +161,40 @@ export function StandingsScreen() {
                 </button>
               );
             })}
+            {pastByDate.length === 0 && <div className="row"><div className="t2">No saved games yet.</div></div>}
           </div>
         </>
       )}
     </>
   );
+}
+
+async function shareStandings(rows: StandingRow[], kind: "real" | "play", mode: "tonight" | "all") {
+  const canvas = document.createElement("canvas");
+  canvas.width = STANDINGS_SHARE_W * STANDINGS_SHARE_SCALE;
+  canvas.height = standingsShareHeight(rows.length) * STANDINGS_SHARE_SCALE;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.scale(STANDINGS_SHARE_SCALE, STANDINGS_SHARE_SCALE);
+  paintStandings(ctx, rows, kind, mode, new Date());
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return;
+  const file = new File([blob], "home-game-standings.png", { type: "image/png" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "Home Game • Standings" });
+      return;
+    } catch (err) {
+      if ((err as Error).name === "AbortError") return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "home-game-standings.png";
+  link.click();
+  URL.revokeObjectURL(url);
+  showFlash("Standings image saved");
 }
 
 export function HistoryScreen({ id }: { id: string }) {

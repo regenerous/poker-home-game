@@ -1186,6 +1186,9 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .pot-seg.dead, .pot-seg.back { color: #fff; }
 .pot-note { margin: 10px 4px 8px; color: var(--sub); font-size: 13px; line-height: 18px; }
 .bankroll-actions { display: flex; justify-content: flex-end; gap: 16px; margin: 0 4px 8px; }
+.past-head { align-items: center; justify-content: flex-start; gap: 12px; }
+.past-head span { margin-left: auto; }
+.past-add { text-transform: none; letter-spacing: 0; font-size: 15px; min-height: 44px; }
 .bankroll-actions .linkish { min-height: 44px; }
 .standings-row { width: 100%; min-height: 76px; padding: 10px 14px; text-align: left; }
 .bankroll { padding: 0 10px 10px; }
