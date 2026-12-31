@@ -1,9 +1,11 @@
+import { rankMarker } from "./leaderboard";
 import { formatSignedStake } from "./money";
 import type { StandingRow } from "./standings";
 
 export const STANDINGS_SHARE_W = 1080;
 export const STANDINGS_SHARE_SCALE = 2;
 
+const EMOJI = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
 const TEXT = '-apple-system, "Segoe UI", sans-serif';
 
 export function standingsShareTitle(kind: "real" | "play", mode: "tonight" | "all", when: Date): string {
@@ -49,11 +51,18 @@ export function paintStandings(
   }
 
   let y = cardY + (kind === "play" ? 188 : 150);
-  rows.forEach((row, index) => {
+  rows.forEach((row) => {
+    const medal = row.rank <= 3;
+    ctx.textAlign = "center";
+    if (medal) {
+      ctx.font = `56px ${EMOJI}`;
+      ctx.fillText(rankMarker(row.rank), cardX + 56, y + 62);
+    } else {
+      ctx.fillStyle = "#8e8e93";
+      ctx.font = `600 32px ${TEXT}`;
+      ctx.fillText(String(row.rank), cardX + 56, y + 52);
+    }
     ctx.textAlign = "left";
-    ctx.fillStyle = "#8e8e93";
-    ctx.font = `700 32px ${TEXT}`;
-    ctx.fillText(String(index + 1), cardX + 36, y + 48);
     ctx.fillStyle = "#ffffff";
     ctx.font = `700 40px ${TEXT}`;
     ctx.fillText(row.name, cardX + 96, y + 42);

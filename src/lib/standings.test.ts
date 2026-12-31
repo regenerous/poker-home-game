@@ -84,4 +84,60 @@ describe("standings", () => {
     expect(standings(back, "tonight", now, "real").find((row) => row.name === "Hugo")?.netCents).toBe(500);
     expect(standings(back, "tonight", now, "play")).toEqual([]);
   });
+
+  it("shares a standings rank when nets tie and skips the next place", () => {
+    const now = new Date(2026, 11, 13, 21, 30, 0);
+    const savedAt = new Date(2026, 11, 13, 20, 0, 0).toISOString();
+    const games: SavedGame[] = [
+      {
+        id: "tie",
+        savedAt,
+        buyInCents: 2000,
+        sbCents: 10,
+        bbCents: 25,
+        players: [
+          { id: "a", name: "Ada", color: "#111", paidCash: false, buyInCents: 2000, finalCents: 3000 },
+          { id: "b", name: "Bea", color: "#222", paidCash: false, buyInCents: 2000, finalCents: 3000 },
+          { id: "c", name: "Cy", color: "#333", paidCash: false, buyInCents: 2000, finalCents: 1000 },
+          { id: "d", name: "Di", color: "#444", paidCash: false, buyInCents: 2000, finalCents: 2000 },
+        ],
+      },
+    ];
+    expect(standings(games, "tonight", now).map((row) => [row.name, row.rank])).toEqual([
+      ["Ada", 1],
+      ["Bea", 1],
+      ["Di", 3],
+      ["Cy", 4],
+    ]);
+  });
+
+  it("uses the same tie ranks in play money and all-time", () => {
+    const now = new Date(2026, 11, 13, 21, 30, 0);
+    const tonight = new Date(2026, 11, 13, 20, 0, 0).toISOString();
+    const earlier = new Date(2026, 11, 12, 20, 0, 0).toISOString();
+    const night = (id: string, savedAt: string, realMoney: boolean | undefined): SavedGame => ({
+      id,
+      savedAt,
+      buyInCents: 2000,
+      sbCents: 10,
+      bbCents: 25,
+      realMoney,
+      players: [
+        { id: "a", name: "Ada", color: "#111", paidCash: false, buyInCents: 2000, finalCents: 3000 },
+        { id: "b", name: "Bea", color: "#222", paidCash: false, buyInCents: 2000, finalCents: 3000 },
+        { id: "c", name: "Cy", color: "#333", paidCash: false, buyInCents: 2000, finalCents: 1000 },
+        { id: "d", name: "Di", color: "#444", paidCash: false, buyInCents: 2000, finalCents: 2000 },
+      ],
+    });
+    const games = [night("play-today", tonight, false), night("play-earlier", earlier, false), night("cash-today", tonight, true)];
+    const expected = [
+      ["Ada", 1],
+      ["Bea", 1],
+      ["Di", 3],
+      ["Cy", 4],
+    ];
+    expect(standings(games, "tonight", now, "play").map((row) => [row.name, row.rank])).toEqual(expected);
+    expect(standings(games, "all", now, "play").map((row) => [row.name, row.rank])).toEqual(expected);
+    expect(standings(games, "tonight", now, "real").map((row) => [row.name, row.rank])).toEqual(expected);
+  });
 });

@@ -4,6 +4,7 @@ import { BankrollChart } from "./BankrollChart";
 import { seatsFromSaved } from "../lib/game";
 import { buyInBigBlinds, formatMoney, formatSignedStake, formatStake, isRealMoney, smallBlindOfBigBlind } from "../lib/money";
 import { familySubtitle, settleWithFamilies, settlementForShare } from "../lib/settle";
+import { rankMarker } from "../lib/leaderboard";
 import { averageCents, formatWhen, standings, type StandingRow } from "../lib/standings";
 import { paintStandings, STANDINGS_SHARE_SCALE, STANDINGS_SHARE_W, standingsShareHeight } from "../lib/share-standings";
 import { Leaderboard } from "./Leaderboard";
@@ -74,7 +75,7 @@ export function StandingsScreen() {
             </button>
           </div>
           <div className="card">
-            {rows.map((r, i) => {
+            {rows.map((r) => {
               const key = r.name.trim().toLowerCase();
               const open = expanded.includes(key);
               return (
@@ -85,7 +86,9 @@ export function StandingsScreen() {
                     aria-expanded={open}
                     onClick={() => setExpanded((current) => (current.includes(key) ? current.filter((item) => item !== key) : [...current, key]))}
                   >
-                    <div className={i < 3 ? `rank m${i}` : "rank"}>{i + 1}</div>
+                    <div className={r.rank <= 3 ? "final-rank medal" : "final-rank num"} aria-label={`Place ${r.rank}`}>
+                      {rankMarker(r.rank)}
+                    </div>
                     <Avatar name={r.name} color={r.color} size={40} />
                     <div className="grow">
                       <div className="t1">{r.name}</div>

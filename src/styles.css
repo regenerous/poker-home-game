@@ -636,15 +636,7 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
 .pay-amt { font-size: 21px; font-weight: 800; text-align: right; }
 .cashword { font-size: 11px; color: var(--sub); margin: 0; }
 
-.rank {
-  width: 28px; height: 28px; border-radius: 50%; flex: none;
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 800; font-size: 14px;
-  background: #26372f; color: #a8bbb1;
-}
-.rank.m0 { background: #e8c15a; color: #17201b; }
-.rank.m1 { background: #b9c2c9; color: #17201b; }
-.rank.m2 { background: #c98a56; color: #17201b; }
+.standings-row .final-rank { width: 36px; }
 .bar { height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.07); margin-top: 7px; width: 100%; }
 .bar > div { height: 100%; border-radius: 3px; }
 .sumline { text-align: center; font-size: 13px; color: var(--sub); margin-top: 12px; }

@@ -7,6 +7,7 @@ export type StandingRow = {
   games: number;
   buyInCents: number;
   finalCents: number;
+  rank: number;
 };
 
 export function averageCents(netCents: number, games: number): number {
@@ -42,6 +43,7 @@ export function standings(
           games: 1,
           buyInCents: p.buyInCents,
           finalCents: p.finalCents,
+          rank: 1,
         });
       } else {
         prev.netCents += net;
@@ -53,7 +55,12 @@ export function standings(
       }
     }
   }
-  return [...map.values()].sort((a, b) => b.netCents - a.netCents || a.name.localeCompare(b.name));
+  const rows = [...map.values()].sort((a, b) => b.netCents - a.netCents || a.name.localeCompare(b.name));
+  let rank = 1;
+  return rows.map((row, index) => {
+    if (index > 0 && row.netCents !== rows[index - 1].netCents) rank = index + 1;
+    return { ...row, rank };
+  });
 }
 
 /** Move one finished game between real money and play money. */
