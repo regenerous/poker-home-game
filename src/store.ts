@@ -3,7 +3,7 @@ import { defaultChipSet, PLAYER_COLORS, type Chip, type ChipSet } from "./lib/ch
 import { applyImport, describeBackup, type ImportChoices, type ParsedBackup } from "./lib/backup";
 import { activeChips, chipsRemaining, dollarsForTotalMode, handoffFits, handoffValue, isCashedOut, savedPlayers, stackInputKey } from "./lib/game";
 import { removeFamily, upsertFamily } from "./lib/families";
-import { forgetRegular } from "./lib/roster";
+import { forgetRegular, mergeDuplicateRegulars } from "./lib/roster";
 import { applySavedGameEdit, replaceSavedGame } from "./lib/history-edit";
 import { setSavedGameMoney } from "./lib/standings";
 import { capitalizeName } from "./lib/names";
@@ -762,13 +762,14 @@ function nextColor(used: string[]): string {
 }
 
 function upsertRoster(roster: RosterPlayer[], player: Pick<GamePlayer, "name" | "color" | "paidCash">): RosterPlayer[] {
-  const i = roster.findIndex((r) => r.name.toLowerCase() === player.name.toLowerCase());
+  const key = player.name.trim().toLowerCase();
+  const i = roster.findIndex((r) => r.name.trim().toLowerCase() === key);
   if (i >= 0) {
     const next = roster.slice();
-    next[i] = { ...next[i], name: player.name, color: player.color, paidCash: player.paidCash };
+    next[i] = { ...next[i], name: player.name.trim(), color: player.color, paidCash: player.paidCash };
     return next;
   }
-  return [...roster, { id: uid(), name: player.name, color: player.color, paidCash: player.paidCash }];
+  return [...roster, { id: uid(), name: player.name.trim(), color: player.color, paidCash: player.paidCash }];
 }
 
 function uniqueSetName(base: string): string {
@@ -844,8 +845,10 @@ function load(): DB {
       data.history = data.history.map((game) => ({ ...game, realMoney: game.realMoney !== false }));
     }
     const db = data as DB;
+    const rosterBefore = Array.isArray(db.roster) ? db.roster.length : 0;
+    db.roster = mergeDuplicateRegulars(Array.isArray(db.roster) ? db.roster : []);
     db.rosterFamilies = Array.isArray(db.rosterFamilies) ? db.rosterFamilies.filter(isRosterFamily) : [];
-    if (dropKey) {
+    if (dropKey || db.roster.length !== rosterBefore) {
       try {
         localStorage.setItem(KEY, JSON.stringify(db));
       } catch {

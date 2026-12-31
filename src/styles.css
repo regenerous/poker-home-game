@@ -800,6 +800,17 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
   padding: calc(10px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px));
 }
 .field { margin: 0 0 14px; }
+.manual-date { display: block; width: 100%; max-width: 100%; margin: 0 0 12px; }
+.manual-date input[type="date"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.manual-money { margin: 0 0 12px; }
 .help { font-size: 14px; color: var(--sub); line-height: 1.45; margin: 8px 2px 22px; }
 .keyrow { display: flex; gap: 8px; align-items: center; }
 .keyrow .plain-field { width: auto; flex: 1; min-width: 0; }

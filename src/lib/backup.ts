@@ -1,4 +1,5 @@
 import type { ChipSet } from "./chips";
+import { mergeDuplicateRegulars } from "./roster";
 import type { DB, Game, RosterFamily, RosterPlayer, SavedGame } from "../types";
 
 export type BackupCategoryId = "roster" | "sets" | "history" | "settings" | "game";
@@ -188,6 +189,7 @@ export function applyImport(current: DB, backup: ParsedBackup, choices: ImportCh
     }
   }
 
+  next = { ...next, roster: mergeDuplicateRegulars(next.roster) };
   return { db: next, summary: notes.length ? notes.join(" · ") : "Nothing imported" };
 }
 

@@ -4,6 +4,7 @@ import { cashOutLine } from "../lib/leaderboard";
 import { formatMoney } from "../lib/money";
 import { countFromWeight, formatGrams, parseGramsToCg } from "../lib/weight";
 import { capitalizeName } from "../lib/names";
+import { uniqueRegulars } from "../lib/roster";
 import { cashOutPlayer, hideColor, joinPlayer, revealColor, useApp } from "../store";
 import { AddColor } from "./Count";
 import { HandoffEditor, useChipHandoff } from "./Handoff";
@@ -17,7 +18,7 @@ export function JoinSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [paidCash, setPaidCash] = useState(false);
   const seated = new Set(game.players.map((p) => p.name.toLowerCase()));
-  const regulars = app.roster.filter((r) => !seated.has(r.name.toLowerCase()));
+  const regulars = uniqueRegulars(app.roster).filter((r) => !seated.has(r.name.toLowerCase()));
   const left = useMemo(
     () => chipsRemaining(chips, game.players, game.stack, game.rebuys),
     [chips, game.players, game.stack, game.rebuys],

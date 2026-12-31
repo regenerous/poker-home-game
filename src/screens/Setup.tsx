@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { buyInBigBlinds, isRealMoney, smallBlindOfBigBlind } from "../lib/money";
 import { capitalizeName } from "../lib/names";
+import { uniqueRegulars } from "../lib/roster";
 import { addPlayer, cancelSetup, dealChips, deleteRegular, isHost, removePlayer, renamePlayer, setBlind, setBuyIn, setRealMoney, togglePaid, useApp } from "../store";
 import { Avatar, ConfirmReset, MoneyField, Nav, selectAllOnFocus, scrollWindowToTop, StepButton, Stepper, Toggle } from "../ui";
 import { RESET_COPY } from "../lib/reset-copy";
@@ -24,7 +25,7 @@ export function SetupScreen() {
   const [forgetId, setForgetId] = useState<string | null>(null);
   const forget = app.roster.find((player) => player.id === forgetId);
   const seated = new Set(game.players.map((p) => p.name.toLowerCase()));
-  const regulars = app.roster.filter((r) => !seated.has(r.name.toLowerCase()));
+  const regulars = uniqueRegulars(app.roster).filter((r) => !seated.has(r.name.toLowerCase()));
 
   return (
     <>

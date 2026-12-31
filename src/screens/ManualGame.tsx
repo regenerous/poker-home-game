@@ -3,6 +3,7 @@ import { PLAYER_COLORS } from "../lib/chips";
 import { buildManualGame, dateToSavedAt, manualGameError, manualNetSum, savedAtToDate } from "../lib/manual-game";
 import { formatSignedStake, formatStake, parseDollarsToCents } from "../lib/money";
 import { capitalizeName } from "../lib/names";
+import { uniqueRegulars } from "../lib/roster";
 import { addManualGame, uid, updateManualGame, useApp } from "../store";
 import type { SavedGame } from "../types";
 import { Nav, Sheet } from "../ui";
@@ -33,7 +34,7 @@ export function ManualGameScreen({ game, onClose }: { game?: SavedGame; onClose:
   const sum = manualNetSum(players);
   const error = manualGameError(players, date);
   const seated = new Set(players.map((player) => player.name.trim().toLowerCase()));
-  const regulars = app.roster.filter((player) => !seated.has(player.name.trim().toLowerCase()));
+  const regulars = uniqueRegulars(app.roster).filter((player) => !seated.has(player.name.trim().toLowerCase()));
 
   function addNamed(name: string) {
     const next = capitalizeName(name);
@@ -72,12 +73,12 @@ export function ManualGameScreen({ game, onClose }: { game?: SavedGame; onClose:
         Enter the results from a game that wasn't tracked live. Wins and losses should add up to $0.00.
       </p>
 
-      <label className="field">
+      <label className="field manual-date">
         Date
         <input className="plain-field" type="date" aria-label="Game date" value={date} onChange={(event) => setDate(event.target.value)} />
       </label>
 
-      <div className="seg" style={{ margin: "0 0 12px" }} role="group" aria-label="Money kind">
+      <div className="seg manual-money" role="group" aria-label="Money kind">
         <button type="button" className={realMoney ? "on" : ""} onClick={() => setRealMoney(true)}>
           Real money
         </button>
