@@ -592,6 +592,18 @@ export function saveGame() {
   showFlash("Saved to standings");
 }
 
+export function addManualGame(game: SavedGame) {
+  extra = { ...extra, tab: "standings", standingsKind: game.realMoney === false ? "play" : "real", historyId: null };
+  patch({ ...state, history: [game, ...state.history] });
+  showFlash("Saved to standings");
+}
+
+export function updateManualGame(game: SavedGame) {
+  const original = state.history.find((item) => item.id === game.id);
+  if (!original?.manual) return;
+  patch({ ...state, history: replaceSavedGame(state.history, { ...game, id: original.id, manual: true }) });
+}
+
 export function updateHistoryGame(draft: SavedGame) {
   const original = state.history.find((game) => game.id === draft.id);
   if (!original) return;

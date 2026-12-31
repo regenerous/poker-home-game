@@ -27,6 +27,7 @@ export function Leaderboard({
   endedAt,
   settlement = [],
   playMoney = false,
+  netsOnly = false,
 }: {
   players: BoardPlayer[];
   buyInCents: number;
@@ -34,6 +35,7 @@ export function Leaderboard({
   endedAt?: Date | null;
   settlement?: ShareLine[];
   playMoney?: boolean;
+  netsOnly?: boolean;
 }) {
   const ranked = rankPlayers(players);
   const ended = endedAt ?? new Date();
@@ -51,7 +53,7 @@ export function Leaderboard({
       return;
     }
     ctx.scale(SHARE_SCALE, SHARE_SCALE);
-    paintLeaderboard(ctx, players, ended, buyInCents, startedAt ?? null, playMoney ? [] : settlement, playMoney);
+    paintLeaderboard(ctx, players, ended, buyInCents, startedAt ?? null, playMoney ? [] : settlement, playMoney, netsOnly);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {
       await shareText(text);
@@ -94,18 +96,18 @@ export function Leaderboard({
             </div>
             <div className="grow">
               <div className="final-name">{player.name}</div>
-              <div className="final-sub">{resultDetail(player)}</div>
+              <div className="final-sub">{netsOnly ? "Entered by hand" : resultDetail(player)}</div>
             </div>
             <div className="final-money">
               <div className={player.netCents >= 0 ? "final-net pos" : "final-net neg"}>{formatSignedStake(player.netCents)}</div>
-              <div className="final-bought">bought in: {formatStake(player.buyInCents)}</div>
+              {!netsOnly && <div className="final-bought">bought in: {formatStake(player.buyInCents)}</div>}
             </div>
           </div>
         ))}
       </div>
       <div className="final-foot">
         <div>{formatResultWhen(ended)}</div>
-        <div>{resultMeta(buyInCents, startedAt ?? null, ended)}</div>
+        <div>{netsOnly ? "Entered by hand" : resultMeta(buyInCents, startedAt ?? null, ended)}</div>
       </div>
     </section>
   );

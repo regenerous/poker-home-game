@@ -1207,6 +1207,15 @@ button.t1 { display: block; width: 100%; min-width: 0; text-align: left; }
   color: var(--ink);
 }
 .history-edit .name-field { font-size: 16px; font-weight: 650; }
+.history-money {
+  width: 108px;
+  min-height: 40px;
+  text-align: center;
+  font-weight: 750;
+  border-radius: 10px;
+  background: #0f1915;
+  border: 1px solid var(--line);
+}
 .history-edit .money-field {
   width: 108px;
   text-align: center;

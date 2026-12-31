@@ -115,6 +115,8 @@ export type SavedGame = {
   families?: GameFamily[];
   /** False for a play-money night. Missing means real money. */
   realMoney?: boolean;
+  /** True when the night was typed in on Standings instead of tracked live. */
+  manual?: boolean;
 };
 
 export type Rebuy = {

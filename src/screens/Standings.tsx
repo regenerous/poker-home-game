@@ -10,6 +10,7 @@ import { closeHistory, deleteHistory, openHistory, openSettings, setHistoryRealM
 import type { SavedGame } from "../types";
 import { Avatar, IconGear, Nav, Sheet } from "../ui";
 import { HistoryEdit } from "./HistoryEdit";
+import { ManualGameScreen } from "./ManualGame";
 
 export function StandingsScreen() {
   const app = useApp();
@@ -19,7 +20,11 @@ export function StandingsScreen() {
   const sum = rows.reduce((s, r) => s + r.netCents, 0);
   const past = app.history.filter((game) => (realMoney ? isRealMoney(game) : !isRealMoney(game)));
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
   const rowKeys = rows.map((row) => row.name.trim().toLowerCase());
+  const pastByDate = [...past].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+
+  if (adding) return <ManualGameScreen onClose={() => setAdding(false)} />;
 
   return (
     <>
@@ -47,6 +52,10 @@ export function StandingsScreen() {
           All-time
         </button>
       </div>
+
+      <button type="button" className="btn sec2" data-testid="add-game" style={{ marginBottom: 12 }} onClick={() => setAdding(true)}>
+        Add game
+      </button>
 
       {rows.length === 0 ? (
         <div className="empty">
@@ -83,7 +92,9 @@ export function StandingsScreen() {
                       <div className="t2">
                         {app.standingsTab === "all"
                           ? `${r.games} game${r.games === 1 ? "" : "s"} played`
-                          : `In ${formatStake(r.buyInCents)} · Out ${formatStake(r.finalCents)}${r.games > 1 ? ` · ${r.games} games` : ""}`}
+                          : r.buyInCents === 0
+                            ? `${r.games} game${r.games === 1 ? "" : "s"}`
+                            : `In ${formatStake(r.buyInCents)} · Out ${formatStake(r.finalCents)}${r.games > 1 ? ` · ${r.games} games` : ""}`}
                       </div>
                       <div className="bar">
                         <div
@@ -121,11 +132,11 @@ export function StandingsScreen() {
         </>
       )}
 
-      {app.standingsTab === "all" && past.length > 0 && (
+      {app.standingsTab === "all" && pastByDate.length > 0 && (
         <>
           <div className="sec">Past games</div>
           <div className="card">
-            {past.map((g) => {
+            {pastByDate.map((g) => {
               const pot = g.players.reduce((s, p) => s + p.buyInCents, 0);
               const top = [...g.players].sort((a, b) => b.finalCents - b.buyInCents - (a.finalCents - a.buyInCents))[0];
               const net = top ? top.finalCents - top.buyInCents : 0;
@@ -134,7 +145,9 @@ export function StandingsScreen() {
                   <div className="grow">
                     <div className="t1">{formatWhen(g.savedAt)}</div>
                     <div className="t2">
-                      {g.players.length} players · {formatStake(pot)} in play{isRealMoney(g) ? "" : " · Play money"}
+                      {g.manual
+                        ? `${g.players.length} players · Entered by hand${isRealMoney(g) ? "" : " · Play money"}`
+                        : `${g.players.length} players · ${formatStake(pot)} in play${isRealMoney(g) ? "" : " · Play money"}`}
                     </div>
                   </div>
                   <div className={net >= 0 ? "money pos" : "money neg"} style={{ fontWeight: 800 }}>
@@ -156,7 +169,9 @@ export function HistoryScreen({ id }: { id: string }) {
   const [confirm, setConfirm] = useState(false);
   const [editing, setEditing] = useState(false);
   if (!game) return null;
-  if (editing) return <HistoryEdit game={game} onClose={() => setEditing(false)} />;
+  if (editing) {
+    return game.manual ? <ManualGameScreen game={game} onClose={() => setEditing(false)} /> : <HistoryEdit game={game} onClose={() => setEditing(false)} />;
+  }
   return (
     <div className="cover">
       <Nav
@@ -246,7 +261,8 @@ function GameSummary({ game }: { game: SavedGame }) {
   return (
     <>
       {!realMoney && <div className="play-badge" style={{ marginTop: 12 }}>Play money</div>}
-      {(buyInBigBlinds(game.buyInCents, game.bbCents) || smallBlindOfBigBlind(game.sbCents, game.bbCents)) && (
+      {game.manual && <div className="play-badge" style={{ marginTop: 12 }}>Entered by hand</div>}
+      {!game.manual && (buyInBigBlinds(game.buyInCents, game.bbCents) || smallBlindOfBigBlind(game.sbCents, game.bbCents)) && (
         <p className="bb-note" style={{ marginTop: 12 }}>
           {formatStake(game.buyInCents)} buy-in {buyInBigBlinds(game.buyInCents, game.bbCents)}
           <br />
@@ -270,6 +286,7 @@ function GameSummary({ game }: { game: SavedGame }) {
           }))}
           settlement={settlementForShare(realMoney, result)}
           playMoney={!realMoney}
+          netsOnly={!!game.manual}
         />
       </div>
       {realMoney && <div className="sec">Settlement</div>}
